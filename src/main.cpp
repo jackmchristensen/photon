@@ -1,0 +1,194 @@
+#include "app/update_flags.hpp"
+#include "app/app_context.hpp"
+#include "app/camera.hpp"
+#include "app/lights.hpp"
+#include "app/frame_data.hpp"
+#include "app/controls_data.hpp"
+#include "app/primitives.hpp"
+
+#include "ui/imgui_utils.hpp"
+#include "ui/viewport_window.hpp"
+
+#include "graphics/gl_utils.hpp"
+#include "graphics/render_targets.hpp"
+#include "graphics/update_graphics.hpp"
+
+#include "imgui.h"
+#include "imgui_impl_opengl3.h"
+#include "imgui_impl_sdl3.h"
+
+#include <iostream>
+
+int main() {
+  using namespace graphics;
+  using namespace cam;
+
+  AppConfig config {
+    .title      = "VoxRay",
+    .width      = 2160,
+    .height     = 1280,
+    .gl_major   = 4,
+    .gl_minor   = 3
+  };
+
+  AppContext app = makeApp(config);
+  InputState input;
+
+  ui::initUI(app.window.get(), app.gl_context.get());
+
+  glewExperimental = GL_TRUE;
+  if (glewInit() != GLEW_OK) {
+    SDL_Log("Failed to initialize GLEW");
+    return 1;
+  }
+
+  auto vendor   = reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+  auto renderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+  std::cout << "GL_VENDOR="   << (vendor ? vendor : "?")      << std::endl;
+  std::cout << "GL_RENDERER=" << (renderer ? renderer : "?")  << std::endl;
+
+  std::string error;
+  const char* compute_path = SHADER_DIR "/compute.glsl";
+  Shader compute{}; Program compute_prog;
+  if (!compileShader(GL_COMPUTE_SHADER, compute_path, compute, &error)) { SDL_Log("%s", error.c_str()); return 1; }
+  if (!linkProgram(compute, compute_prog, &error))                                 { SDL_Log("%s", error.c_str()); return 1; }
+  destroy(compute);
+
+  const char* vertex_path   = SHADER_DIR "/vertex.glsl";
+  const char* fragment_path = SHADER_DIR "/fragment.glsl";
+  Shader vertex{}; Shader fragment{}; Program display_prog{};
+  if (!compileShader(GL_VERTEX_SHADER, vertex_path, vertex, &error))        { SDL_Log("%s", error.c_str()); return 1; }
+  if (!compileShader(GL_FRAGMENT_SHADER, fragment_path, fragment, &error))  { SDL_Log("%s", error.c_str()); return 1; }
+  if (!linkProgram(vertex, fragment, display_prog, &error))                            { SDL_Log("%s", error.c_str()); return 1; }
+  destroy(vertex); destroy(fragment);
+
+  VertexArray vao{};
+  if (!makeVao(vao)) return 1;
+
+  Buffer cam_ubo{};
+  if (!makeBuffer(GL_UNIFORM_BUFFER, sizeof(glm::mat4)*2 + sizeof(glm::vec4) + sizeof(GLuint)*3, nullptr, GL_DYNAMIC_DRAW, cam_ubo)) return 1;
+  glBindBufferBase(GL_UNIFORM_BUFFER, 0, cam_ubo.id);
+
+  // --- Spheres ---
+  std::vector<prim::Sphere> spheres;
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -5.f), .color=glm::vec3(0.18f, 0.09f, 0.28f), .radius=100.f });
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, 0.f, -5.f), .color=glm::vec3(0.78f, 0.18f, 0.40f),  });
+  GLuint sphere_count = spheres.size();
+
+  Buffer sphere_buffer;
+  makeBuffer(GL_SHADER_STORAGE_BUFFER, sizeof(prim::Sphere) * spheres.size(), spheres.data(), GL_DYNAMIC_DRAW, sphere_buffer);
+  glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, sphere_buffer.id);
+
+  data::FrameTimer timer = frame::makeFrameTimer();
+  data::Frame frame_data{};
+  frame::beginFrame(timer);
+
+  // --- Viewport subwindow ---
+  Framebuffer framebuffer{}; Texture color_attach{};
+  ui::ViewportWindow viewport {
+    .name    = "Viewport",
+    .fbo     = framebuffer,
+    .texture = color_attach
+  };
+
+  RenderTargets targets{};
+  if (!makeRenderTargets(viewport.width, viewport.height, targets)) return 1;
+
+  // UseProgram(display_prog);
+  bindVao(vao);
+
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+  useProgram(compute_prog);
+  bindForCompute(targets);
+
+  data::Controls control_data;
+
+  UpdateFlags flags = NONE;
+  while ((flags & STOP) != STOP) {
+    // Gather frame rate data
+    // Can also be used to write to terminal once per second
+    if (frame::endFrame(timer, frame_data)) {
+      // printf("(%d, %d)\n", targets.width, targets.height);
+    }
+
+    pollInput(flags, input);
+
+    // --- DearImGui stuff ---
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();
+    ImGui::NewFrame();
+    ImGui::DockSpaceOverViewport();
+    ui::renderViewport(viewport, flags);
+    ui::renderUI(frame_data, control_data);
+
+    // Call compute shader only if needed
+    if (flags) {
+      updateState(flags, app, input, viewport);
+      updateGraphicsState(flags, targets, viewport);
+
+      if (flags & RELOAD_SHADER) {
+        std::cout << "Reload shader" << std::endl;
+        reloadShader(compute, compute_prog, nullptr);
+        reloadShader(vertex, fragment, display_prog, nullptr);
+        flags &= ~RELOAD_SHADER;
+      }
+
+      useProgram(compute_prog);
+      bindForCompute(targets);
+
+      GLuint gx = (viewport.width + 16 - 1) / 16;
+      GLuint gy = (viewport.height + 16 - 1) / 16;
+      glDispatchCompute(gx, gy, 1);
+
+      glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
+
+      useProgram(display_prog);
+      bindForDisplay(targets);
+    }
+
+    // TODO: move out of main loop
+    auto& c = activeCamera(app);
+    glm::vec4 pos = glm::vec4(glm::vec3(c.position), 1.f);
+
+    GLuint offset = 0;
+    glBindBuffer(cam_ubo.target, cam_ubo.id);
+    glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.view[0][0]);          offset += sizeof(glm::mat4);
+    glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.proj[0][0]);          offset += sizeof(glm::mat4);
+    glBufferSubData(cam_ubo.target, offset, sizeof(glm::vec4), &pos.x);                 offset += sizeof(glm::vec4);
+    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.width);        offset += sizeof(GLuint);
+    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.height);       offset += sizeof(GLuint);
+    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &sphere_count);          offset += sizeof(GLuint);
+
+    bindFramebuffer(viewport.fbo);
+    glViewport(0, 0, viewport.width, viewport.height);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    unbindFramebuffer();
+
+    ImGui::Render();
+    // Multi viewports don't work on Wayland which I'm using while writing this.
+    // Currently doesn't break anything and might work on other machines so I'm just leaving it for now.
+    ImGui::UpdatePlatformWindows();
+    ImGui::RenderPlatformWindowsDefault();
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+    // Currently just swaps window
+    // Keeping this because I might add more functionality in the future
+    draw(app);
+  }
+
+  destroy(vao);
+  destroy(compute_prog);
+  destroy(display_prog);
+  ImGui_ImplOpenGL3_Shutdown();
+  ImGui_ImplSDL3_Shutdown();
+  ImGui::DestroyContext();
+  SDL_GL_DestroyContext(app.gl_context.get());
+  SDL_DestroyWindow(app.window.get());
+  SDL_Quit();
+  return 0;
+}
