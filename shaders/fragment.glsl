@@ -15,9 +15,14 @@ in vec2 v_uv;
 
 out vec4 fragColor;
 
+vec3 gamma_correction(vec3 color, float power) {
+  return vec3(pow(color.r, 1.0/power), pow(color.g, 1.0/power), pow(color.b, 1.0/power));
+}
+
 void main() {
-  vec4 tex = texture(u_albedo, v_uv);
+  vec4 tex_0 = texture(u_albedo, v_uv);
+  vec4 tex_1 = texture(u_depth, v_uv);
   vec3 background = vec3(0.1, 0.1, 0.15);
 
-  fragColor = vec4(mix(background, tex.rgb, tex.a), 1.0);
+  fragColor = vec4(tex_0.rgb, 1.0);
 }

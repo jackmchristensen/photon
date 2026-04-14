@@ -66,13 +66,13 @@ int main() {
   if (!makeVao(vao)) return 1;
 
   Buffer cam_ubo{};
-  if (!makeBuffer(GL_UNIFORM_BUFFER, sizeof(glm::mat4)*2 + sizeof(glm::vec4) + sizeof(GLuint)*3, nullptr, GL_DYNAMIC_DRAW, cam_ubo)) return 1;
+  if (!makeBuffer(GL_UNIFORM_BUFFER, sizeof(glm::mat4)*2 + sizeof(glm::vec4) + sizeof(GLuint)*4, nullptr, GL_DYNAMIC_DRAW, cam_ubo)) return 1;
   glBindBufferBase(GL_UNIFORM_BUFFER, 0, cam_ubo.id);
 
   // --- Spheres ---
   std::vector<prim::Sphere> spheres;
-  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -5.f), .color=glm::vec3(0.18f, 0.09f, 0.28f), .radius=100.f });
-  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, 0.f, -5.f), .color=glm::vec3(0.78f, 0.18f, 0.40f),  });
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, 0.f, -0.f), .color=glm::vec3(0.99f, 0.90f, 0.58f) });
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .color=glm::vec3(0.22f, 0.22f, 0.22f), .radius=100.f });
   GLuint sphere_count = spheres.size();
 
   Buffer sphere_buffer;
@@ -111,6 +111,10 @@ int main() {
     // Can also be used to write to terminal once per second
     if (frame::endFrame(timer, frame_data)) {
       // printf("(%d, %d)\n", targets.width, targets.height);
+      // if (counter > 0) {
+      //   flags |= RESIZE;
+      //   counter--;
+      // }
     }
 
     pollInput(flags, input);
@@ -123,8 +127,14 @@ int main() {
     ui::renderViewport(viewport, flags);
     ui::renderUI(frame_data, control_data);
 
-    // Call compute shader only if needed
+    // Reset render passes when camera or viewport changes
     if (flags) {
+      control_data.frame_count = 0;
+    }
+
+    if (control_data.frame_count < control_data.max_passes) {
+      control_data.frame_count++;
+
       updateState(flags, app, input, viewport);
       updateGraphicsState(flags, targets, viewport);
 
@@ -154,12 +164,13 @@ int main() {
 
     GLuint offset = 0;
     glBindBuffer(cam_ubo.target, cam_ubo.id);
-    glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.view[0][0]);          offset += sizeof(glm::mat4);
-    glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.proj[0][0]);          offset += sizeof(glm::mat4);
-    glBufferSubData(cam_ubo.target, offset, sizeof(glm::vec4), &pos.x);                 offset += sizeof(glm::vec4);
-    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.width);        offset += sizeof(GLuint);
-    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.height);       offset += sizeof(GLuint);
-    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &sphere_count);          offset += sizeof(GLuint);
+    glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.view[0][0]);              offset += sizeof(glm::mat4);
+    glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.proj[0][0]);              offset += sizeof(glm::mat4);
+    glBufferSubData(cam_ubo.target, offset, sizeof(glm::vec4), &pos.x);                     offset += sizeof(glm::vec4);
+    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.width);            offset += sizeof(GLuint);
+    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.height);           offset += sizeof(GLuint);
+    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &sphere_count);              offset += sizeof(GLuint);
+    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &control_data.frame_count);  offset += sizeof(GLuint);
 
     bindFramebuffer(viewport.fbo);
     glViewport(0, 0, viewport.width, viewport.height);

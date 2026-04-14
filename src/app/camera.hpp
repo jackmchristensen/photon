@@ -154,7 +154,7 @@ inline Camera makeCamera(
 }
 
 inline Camera makeDefaultCamera() {
-  return makeCamera(glm::vec3(0.f, 0.f, 1.f), glm::vec3(0.f, 0.f, 0.f));
+  return makeCamera(glm::vec3(0.f, 0.f, 5.f), glm::vec3(0.f, 0.f, 0.f));
 }
 
 }; // namespace cam
