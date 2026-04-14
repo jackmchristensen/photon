@@ -21,7 +21,7 @@ vec3 gamma_correction(vec3 color, float power) {
 
 void main() {
   vec4 tex_0 = texture(u_albedo, v_uv);
-  vec4 tex_1 = texture(u_depth, v_uv);
+  vec4 tex_1 = texture(u_normal, v_uv);
   vec3 background = vec3(0.1, 0.1, 0.15);
 
   fragColor = vec4(tex_0.rgb, 1.0);

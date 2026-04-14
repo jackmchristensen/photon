@@ -107,7 +107,7 @@ vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit) {
         color = vec4(spheres[i].color, 1.0);
         vec3 hit_point = r.pos + t * r.dir;
         vec3 N = (hit_point - spheres[i].center) / spheres[i].radius;
-        normal = 0.5 * vec4(N.r+1, N.g+1, N.b+1, 1.0);
+        normal = vec4(N, 1.0);
       }
     }
   }
@@ -132,6 +132,7 @@ void main() {
   ray.dir = normalize(target.xyz / target.w - ray.pos);
 
   vec4 normal = vec4(1.0);
+  vec4 first_normal = vec4(1.0);
   vec4 albedo = vec4(0.0);
   vec4 depth  = vec4(1.0);
 
@@ -141,16 +142,16 @@ void main() {
   uint seed = pixel.y * u_width + pixel.x;
   seed ^= u_frame_count * 719393u;
 
-  for (int i = 0; i < 50; i++) {
+  for (int i = 0; i < 10; i++) {
     vec4 hit_color = ray_color(ray, normal, is_hit);
     if (!is_hit) {
       color = attenuation * hit_color.rgb;
       break;
     }
     attenuation *= hit_color.rgb;
-    ray.dir = on_hemisphere(normal, seed);
+    if (i == 0) first_normal = normal;
+    ray.dir = on_hemisphere(first_normal, seed);
   }
-  // u_frame_count % 2 == 0 ? albedo = vec4(color, 1.0) : depth = vec4(color, 1.0);
   albedo = vec4(color, 1.0);
 
   vec4 previous = imageLoad(u_albedo, pixel);
@@ -159,5 +160,5 @@ void main() {
 
   imageStore(u_albedo, pixel, accumulated);
   imageStore(u_depth, pixel, depth);
-  imageStore(u_normal, pixel, normal);
+  imageStore(u_normal, pixel, first_normal);
 }
