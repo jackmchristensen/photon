@@ -142,7 +142,7 @@ void main() {
   uint seed = pixel.y * u_width + pixel.x;
   seed ^= u_frame_count * 719393u;
 
-  for (int i = 0; i < 10; i++) {
+  for (int i = 0; i < 8; i++) {
     vec4 hit_color = ray_color(ray, normal, is_hit);
     if (!is_hit) {
       color = attenuation * hit_color.rgb;

@@ -17,6 +17,8 @@
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 
+#include <SDL3/SDL_stdinc.h>
+#include <cstdlib>
 #include <iostream>
 
 int main() {
@@ -71,8 +73,16 @@ int main() {
 
   // --- Spheres ---
   std::vector<prim::Sphere> spheres;
-  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, 0.f, -0.f), .color=glm::vec3(0.99f, 0.90f, 0.58f) });
-  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .color=glm::vec3(0.22f, 0.22f, 0.22f), .radius=100.f });
+  for (int i = 0; i < 20; i++) {
+    float x = SDL_randf() * 5.0f - 2.5f;
+    float z = SDL_randf() * 5.0f - 2.5f;
+    float radius = SDL_randf() * 0.5f;
+    float y = sqrt((100*100) - x*x - z*z) - 100.0f - (0.5f - radius);
+    spheres.push_back(prim::Sphere{ .position=glm::vec3(x, y, z), .color=glm::vec3(SDL_randf(), SDL_randf(), SDL_randf()), .radius = radius });
+  }
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.0f, 0.0f, 0.0f), .color=glm::vec3(0.99f, 0.90f, 0.58f) });
+  // spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .color=glm::vec3(0.22f, 0.22f, 0.22f), .radius=100.f });
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .radius=100.f });
   GLuint sphere_count = spheres.size();
 
   Buffer sphere_buffer;

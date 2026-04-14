@@ -17,7 +17,7 @@ void renderControls(data::Controls& control_data) {
   ImGui::Begin("Controls");
  
   ImGui::Text("Pass Count: %d", control_data.frame_count);
-  ImGui::SliderInt("Max Passes", &control_data.max_passes, 1,1000);
+  ImGui::SliderInt("Max Passes", &control_data.max_passes, 1,100);
 
   ImGui::End();
 }
