@@ -15,9 +15,11 @@ layout(std140, binding = 0) uniform camera_block {
 
 struct Sphere {
   vec3 center;
-  int _pad;
-  vec3 color;
   float radius;
+  vec3 color;
+  float roughness;
+  float metallic;
+  int pad[3];
 };
 
 layout(std430, binding = 1) buffer sphere_block {
@@ -93,7 +95,11 @@ vec3 on_hemisphere(vec4 normal, inout uint seed) {
   return dot(v, normal.xyz) > 0.0 ? v : -v;
 }
 
-vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit) {
+vec3 reflect(vec3 normal, vec3 in_vector) {
+  return in_vector - 2 * dot(in_vector, normal) * normal;
+}
+
+vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit, out float roughness, out float metallic) {
   vec4 color = vec4(0.0);
   float t = INFINITY;
   is_hit = false;
@@ -108,6 +114,8 @@ vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit) {
         vec3 hit_point = r.pos + t * r.dir;
         vec3 N = (hit_point - spheres[i].center) / spheres[i].radius;
         normal = vec4(N, 1.0);
+        roughness = spheres[i].roughness;
+        metallic = spheres[i].metallic;
       }
     }
   }
@@ -141,16 +149,18 @@ void main() {
   bool is_hit = false;
   uint seed = pixel.y * u_width + pixel.x;
   seed ^= u_frame_count * 719393u;
+  float roughness = 0.5;
+  float metallic = 0.0;
 
-  for (int i = 0; i < 8; i++) {
-    vec4 hit_color = ray_color(ray, normal, is_hit);
+  for (int i = 0; i < 12; i++) {
+    vec4 hit_color = ray_color(ray, normal, is_hit, roughness, metallic);
     if (!is_hit) {
       color = attenuation * hit_color.rgb;
       break;
     }
     attenuation *= hit_color.rgb;
     if (i == 0) first_normal = normal;
-    ray.dir = on_hemisphere(first_normal, seed);
+    ray.dir = metallic > 0.5 ? reflect(normal.xyz, ray.dir) + (roughness * (rand_vec3(seed) * 2.0 - 1.0)) : on_hemisphere(first_normal, seed);
   }
   albedo = vec4(color, 1.0);
 

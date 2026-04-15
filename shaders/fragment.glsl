@@ -16,7 +16,9 @@ in vec2 v_uv;
 out vec4 fragColor;
 
 vec3 gamma_correction(vec3 color, float power) {
-  return vec3(pow(color.r, 1.0/power), pow(color.g, 1.0/power), pow(color.b, 1.0/power));
+  return vec3(pow(color.r, 1.0/power),
+              pow(color.g, 1.0/power),
+              pow(color.b, 1.0/power));
 }
 
 void main() {
