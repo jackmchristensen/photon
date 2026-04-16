@@ -74,16 +74,21 @@ int main() {
 
   // --- Spheres ---
   std::vector<prim::Sphere> spheres;
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .radius=100.0f, .material=mat::principled{ .color=glm::vec3(0.22f, 0.22f, 0.22f) } });
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.0f, 0.0f, 0.0f), .material=mat::principled{ .color=glm::vec3(0.99f, 0.90f, 0.58f) } });
   for (int i = 0; i < 20; i++) {
     float x = SDL_randf() * 5.0f - 2.5f;
     float z = SDL_randf() * 5.0f - 2.5f;
     float radius = SDL_randf() * 0.45f + 0.05f;
+    float metallic = SDL_randf() < 0.5f ? 0.0f : 1.0f;
+    float transmission = (SDL_randf() > 0.5f && metallic < 1.0f) ? 1.0f : 0.0f;
     float y = sqrt((100*100) - x*x - z*z) - 100.0f - (0.5f - radius);
-    mat::principled mat = mat::principled{ glm::vec3(SDL_randf(), SDL_randf(), SDL_randf()), SDL_randf(), SDL_randf() };
+    mat::principled mat = mat::principled{ glm::vec3(SDL_randf(), SDL_randf(), SDL_randf()),
+      SDL_randf(),
+      metallic,
+      transmission };
     spheres.push_back(prim::Sphere{ glm::vec3(x, y, z), radius, mat });
   }
-  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.0f, 0.0f, 0.0f), .material=mat::principled{ .color=glm::vec3(0.99f, 0.90f, 0.58f) } });
-  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .radius=100.0f, .material=mat::principled{ .color=glm::vec3(0.22f, 0.22f, 0.22f) } });
   // spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .radius=100.f });
   GLuint sphere_count = spheres.size();
 

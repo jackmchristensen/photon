@@ -12,6 +12,10 @@ struct Sphere {
   mat::principled material;
 };
 
+struct Tri {
+  
+};
+
 struct SphereBuffer {
   int count;
   int _pad[3];

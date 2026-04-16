@@ -19,7 +19,8 @@ struct Sphere {
   vec3 color;
   float roughness;
   float metallic;
-  int pad[3];
+  float transmission;
+  int pad[2];
 };
 
 layout(std430, binding = 1) buffer sphere_block {
@@ -36,6 +37,7 @@ struct Ray {
 const float INFINITY  = uintBitsToFloat(0x7F800000u);
 const float PI        = 3.141592653589793;
 const float PHI       = 1.618033988749895;
+const float EPS       = 0.0001;
 
 // Render passes
 layout(rgba32f, binding = 0) uniform image2D u_albedo;
@@ -95,18 +97,31 @@ vec3 on_hemisphere(vec4 normal, inout uint seed) {
   return dot(v, normal.xyz) > 0.0 ? v : -v;
 }
 
-vec3 reflect(vec3 normal, vec3 in_vector) {
+vec3 reflect_ray(vec3 normal, vec3 in_vector) {
   return in_vector - 2 * dot(in_vector, normal) * normal;
 }
 
-vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit, out float roughness, out float metallic) {
+float schlick(float cosine, float ior) {
+  float r0 = (1.0 - ior) / (1.0 + ior);
+  r0 = r0*r0;
+  return r0 + (1.0 - r0) * pow(1.0 - cosine, 5.0);
+}
+
+vec3 refract_ray(vec3 normal, vec3 in_vector, float ior) {
+  float cos_theta = min(dot(-in_vector, normal), 1.0);
+  vec3 r_out_perp = ior * (in_vector + cos_theta * normal);
+  vec3 r_out_parallel = -sqrt(abs(1.0 - dot(r_out_perp, r_out_perp))) * normal;
+  return r_out_perp + r_out_parallel;
+}
+
+vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit, out float roughness, out float metallic, out float transmission) {
   vec4 color = vec4(0.0);
   float t = INFINITY;
   is_hit = false;
 
   for (int i = 0; i < count; i++) {
     float hit_dist = hit_sphere(spheres[i].center, spheres[i].radius, r);
-    if (hit_dist > 0.0) {
+    if (hit_dist > EPS) {
       is_hit = true;
       if (t > hit_dist) {
         t = hit_dist;
@@ -116,6 +131,7 @@ vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit, out float roughnes
         normal = vec4(N, 1.0);
         roughness = spheres[i].roughness;
         metallic = spheres[i].metallic;
+        transmission = spheres[i].transmission;
       }
     }
   }
@@ -140,7 +156,7 @@ void main() {
   ray.dir = normalize(target.xyz / target.w - ray.pos);
 
   vec4 normal = vec4(1.0);
-  vec4 first_normal = vec4(1.0);
+  vec4 first_normal = normal;
   vec4 albedo = vec4(0.0);
   vec4 depth  = vec4(1.0);
 
@@ -151,16 +167,37 @@ void main() {
   seed ^= u_frame_count * 719393u;
   float roughness = 0.5;
   float metallic = 0.0;
+  float transmission = 0.0;
 
   for (int i = 0; i < 12; i++) {
-    vec4 hit_color = ray_color(ray, normal, is_hit, roughness, metallic);
+    vec4 hit_color = ray_color(ray, normal, is_hit, roughness, metallic, transmission);
     if (!is_hit) {
       color = attenuation * hit_color.rgb;
       break;
     }
     attenuation *= hit_color.rgb;
     if (i == 0) first_normal = normal;
-    ray.dir = metallic > 0.5 ? reflect(normal.xyz, ray.dir) + (roughness * (rand_vec3(seed) * 2.0 - 1.0)) : on_hemisphere(first_normal, seed);
+
+    float r = rand(seed);
+    bool front_face = dot(ray.dir, normal.xyz) < 0.0;
+    float ior = 1.33;
+    ior = front_face ? 1.0/ior : ior;
+    vec3 N = front_face ? normalize(normal.xyz) : -normalize(normal.xyz);
+
+    if (r < transmission) {
+      float cos_theta = min(dot(-normalize(ray.dir), N), 1.0);
+      float reflect_prob = schlick(cos_theta, ior);
+      if (rand(seed) < reflect_prob) {
+        ray.dir = reflect(ray.dir, N);
+      } else {
+        ray.dir = refract(ray.dir, N, ior);
+        // ray.dir = on_hemisphere(first_normal, seed);
+      }
+    } else if (r < transmission + (1.0 - transmission) * metallic){
+      ray.dir = reflect(ray.dir, N) + (roughness * (rand_vec3(seed) * 2.0 - 1.0));
+    } else {
+      ray.dir = on_hemisphere(vec4(N, 1.0), seed);
+    }
   }
   albedo = vec4(color, 1.0);
 

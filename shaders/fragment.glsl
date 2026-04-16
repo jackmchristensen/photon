@@ -26,5 +26,5 @@ void main() {
   vec4 tex_1 = texture(u_normal, v_uv);
   vec3 background = vec3(0.1, 0.1, 0.15);
 
-  fragColor = vec4(tex_0.rgb, 1.0);
+  fragColor = vec4(gamma_correction(tex_0.rgb, 2.2), 1.0);
 }

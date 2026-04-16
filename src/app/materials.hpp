@@ -8,7 +8,8 @@ struct principled {
   glm::vec3 color     = { 0.88f, 0.88f, 0.88f };
   float roughness     = 0.5f;
   float metallic      = 0.0f;
-  int pad[3];
+  float transmission  = 0.0f;
+  int pad[2];
 };
 
 } // namespace mat
