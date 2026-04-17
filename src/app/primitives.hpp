@@ -12,14 +12,15 @@ struct Sphere {
   mat::principled material;
 };
 
-struct Tri {
-  
-};
-
 struct SphereBuffer {
   int count;
   int _pad[3];
   Sphere spheres[];
+};
+
+struct Mesh {
+  std::vector<glm::vec3> faces;
+  int _pad;
 };
 
 } // namespace prim

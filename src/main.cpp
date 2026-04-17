@@ -74,6 +74,7 @@ int main() {
 
   data::Controls control_data;
 
+
   // --- Spheres ---
   std::vector<prim::Sphere> spheres;
   mat::principled main_mat = mat::principled{ glm::vec3(0.99f, 0.90f, 0.58f), control_data.roughness, control_data.metallic, control_data.transmission };
@@ -100,9 +101,30 @@ int main() {
   makeBuffer(GL_SHADER_STORAGE_BUFFER, sizeof(prim::Sphere) * spheres.size(), spheres.data(), GL_DYNAMIC_DRAW, sphere_buffer);
   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, sphere_buffer.id);
 
+  // --- Mesh ---
+  std::vector<glm::vec4> verts;
+  verts.push_back(glm::vec4( 1.0f, 0.0f, 0.0f, 0.0f));
+  verts.push_back(glm::vec4( 0.0f, 1.732f, 0.0f, 0.0f));
+  verts.push_back(glm::vec4(-1.0f, 0.0f, 0.0f, 0.0f));
+
+  std::vector<GLuint> indices;
+  indices.push_back(0);
+  indices.push_back(1);
+  indices.push_back(2);
+
+  Buffer vert_buffer;
+  makeBuffer(GL_SHADER_STORAGE_BUFFER, sizeof(glm::vec4) * verts.size(), verts.data(), GL_DYNAMIC_DRAW, vert_buffer);
+  glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, vert_buffer.id);
+  Buffer indices_buffer;
+  makeBuffer(GL_SHADER_STORAGE_BUFFER, sizeof(GLuint) * indices.size(), indices.data(), GL_DYNAMIC_DRAW, indices_buffer);
+  glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, indices_buffer.id);
+
+
+  // --- Timer ---
   data::FrameTimer timer = frame::makeFrameTimer();
   data::Frame frame_data{};
   frame::beginFrame(timer);
+
 
   // --- Viewport subwindow ---
   Framebuffer framebuffer{}; Texture color_attach{};

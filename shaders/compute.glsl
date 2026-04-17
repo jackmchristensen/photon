@@ -28,6 +28,14 @@ layout(std430, binding = 1) buffer sphere_block {
   Sphere spheres[];
 };
 
+layout(std430, binding = 2) buffer vert_block {
+  vec3 verts[];
+};
+
+layout(std430, binding = 3) buffer indices_block {
+  int indices[];
+};
+
 struct Ray {
   vec3 dir;
   vec3 pos;
@@ -86,6 +94,37 @@ float hit_sphere(vec3 center, float radius, Ray r) {
 
   if (discriminant < 0) return -1.0;
   return (h - sqrt(discriminant)) / a;
+}
+
+// Möller–Trumbore triangle intersection algorithm
+// https://en.wikipedia.org/wiki/M%C3%B6ller%E2%80%93Trumbore_intersection_algorithm
+float hit_tri(Ray r, ivec3 triangle, out vec3 normal) {
+  vec3 edge_0 = verts[triangle.y] - verts[triangle.x];
+  vec3 edge_1 = verts[triangle.z] - verts[triangle.x];
+
+  normal = cross(edge_0, edge_1);
+  if (dot(normal, r.dir) > 0) return -1.0; // Cull backfaces
+
+  vec3 ray_cross_e1 = cross(r.dir, edge_1);
+  float determinate = dot(edge_0, ray_cross_e1);
+
+  if (abs(determinate) < EPS) return -1.0; // Ray is parallel to tri
+
+  float inv_det = 1.0 / determinate;
+  vec3 s = r.pos - verts[triangle.x];
+  float u = inv_det * dot(s, ray_cross_e1);
+
+  if (u < -EPS || u-1.0 > EPS) return -1.0; // Outside edge_1 bounds
+
+  vec3 s_cross_e0 = cross(s, edge_0);
+  float v = inv_det * dot(r.dir, s_cross_e0);
+
+  if (v < -EPS || u+v-1.0 > EPS) return -1.0; // Outside edge_0 bounds
+
+  float t = inv_det * dot(edge_1, s_cross_e0);
+
+  if (t > EPS) return t;
+  return -1.0;
 }
 
 vec3 on_hemisphere(vec4 normal, inout uint seed) {
@@ -153,6 +192,22 @@ vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit, out float roughnes
       }
     }
   }
+
+  vec3 face_normal = vec3(0.0);
+  float hit_dist = hit_tri(r, ivec3(indices[0], indices[1], indices[2]), face_normal);
+  if (hit_dist > -1.0) {
+    is_hit = true;
+    if (t > hit_dist) {
+      t = hit_dist;
+      color = vec4(1.0, 0.0, 1.0, 1.0);
+      normal = vec4(face_normal, 1.0);
+      roughness = 0.5;
+      metallic = 0.0;
+      transmission = 0.0;
+      emission = 0.0;
+    }
+  }
+
   r.pos = r.pos + t * r.dir;
   if (color.a == 0.0) color = vec4(sky_color(r), 1.0);
 
