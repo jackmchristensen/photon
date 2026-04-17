@@ -9,7 +9,8 @@ struct principled {
   float roughness     = 0.5f;
   float metallic      = 0.0f;
   float transmission  = 0.0f;
-  int pad[2];
+  float emission      = 0.0f;
+  int pad[1];
 };
 
 } // namespace mat

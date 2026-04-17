@@ -72,10 +72,14 @@ int main() {
   if (!makeBuffer(GL_UNIFORM_BUFFER, sizeof(glm::mat4)*2 + sizeof(glm::vec4) + sizeof(GLuint)*4, nullptr, GL_DYNAMIC_DRAW, cam_ubo)) return 1;
   glBindBufferBase(GL_UNIFORM_BUFFER, 0, cam_ubo.id);
 
+  data::Controls control_data;
+
   // --- Spheres ---
   std::vector<prim::Sphere> spheres;
-  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .radius=100.0f, .material=mat::principled{ .color=glm::vec3(0.22f, 0.22f, 0.22f) } });
-  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.0f, 0.0f, 0.0f), .material=mat::principled{ .color=glm::vec3(0.99f, 0.90f, 0.58f) } });
+  mat::principled main_mat = mat::principled{ glm::vec3(0.99f, 0.90f, 0.58f), control_data.roughness, control_data.metallic, control_data.transmission };
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .radius=100.0f, .material=mat::principled{ .color=glm::vec3(0.22f, 0.22f, 0.22f), .roughness=0.25f } });
+  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.0f, 0.0f, 0.0f), .material=main_mat });
+  // spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, 1.75f, 0.f), .radius=1.0f, .material=mat::principled{ .color=glm::vec3(1.f, 1.f, 1.f), .emission=1000.0f } });
   for (int i = 0; i < 20; i++) {
     float x = SDL_randf() * 5.0f - 2.5f;
     float z = SDL_randf() * 5.0f - 2.5f;
@@ -119,8 +123,6 @@ int main() {
 
   useProgram(compute_prog);
   bindForCompute(targets);
-
-  data::Controls control_data;
 
   UpdateFlags flags = NONE;
   while ((flags & STOP) != STOP) {

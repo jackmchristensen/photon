@@ -20,7 +20,8 @@ struct Sphere {
   float roughness;
   float metallic;
   float transmission;
-  int pad[2];
+  float emission;
+  int pad[1];
 };
 
 layout(std430, binding = 1) buffer sphere_block {
@@ -67,6 +68,7 @@ vec3 sky_color(Ray r) {
   vec3 direction = normalize(r.dir);
   float t = 0.5 * (direction.y + 1.0);
   return (1.0-t)*vec3(1.0) + t*vec3(0.5, 0.7, 1.0);
+  // return vec3(0.0);
 }
 
 bool is_infinity(vec3 pos) {
@@ -107,6 +109,20 @@ float schlick(float cosine, float ior) {
   return r0 + (1.0 - r0) * pow(1.0 - cosine, 5.0);
 }
 
+vec3 ggx_sample(vec3 N, float roughness, inout uint seed) {
+  float a = roughness*roughness;
+  float r1 = rand(seed);
+  float r2 = rand(seed);
+  float theta = atan(a * sqrt(r1) / sqrt(1.0 - r1));
+  float phi = 2.0 * PI * r2;
+
+  vec3 up = abs(N.z) < 0.999 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+  vec3 T = normalize(cross(up, N));
+  vec3 B = cross(N, T);
+
+  return normalize(T * sin(theta)*cos(phi) + B * sin(theta)*sin(phi) + N * cos(theta));
+}
+
 vec3 refract_ray(vec3 normal, vec3 in_vector, float ior) {
   float cos_theta = min(dot(-in_vector, normal), 1.0);
   vec3 r_out_perp = ior * (in_vector + cos_theta * normal);
@@ -114,7 +130,7 @@ vec3 refract_ray(vec3 normal, vec3 in_vector, float ior) {
   return r_out_perp + r_out_parallel;
 }
 
-vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit, out float roughness, out float metallic, out float transmission) {
+vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit, out float roughness, out float metallic, out float transmission, out float emission) {
   vec4 color = vec4(0.0);
   float t = INFINITY;
   is_hit = false;
@@ -132,6 +148,7 @@ vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit, out float roughnes
         roughness = spheres[i].roughness;
         metallic = spheres[i].metallic;
         transmission = spheres[i].transmission;
+        emission = spheres[i].emission;
       }
     }
   }
@@ -168,35 +185,51 @@ void main() {
   float roughness = 0.5;
   float metallic = 0.0;
   float transmission = 0.0;
+  float emission = 0.0;
 
   for (int i = 0; i < 12; i++) {
-    vec4 hit_color = ray_color(ray, normal, is_hit, roughness, metallic, transmission);
+    vec4 hit_color = ray_color(ray, normal, is_hit, roughness, metallic, transmission, emission);
     if (!is_hit) {
       color = attenuation * hit_color.rgb;
       break;
     }
-    attenuation *= hit_color.rgb;
+    color += attenuation * emission;
     if (i == 0) first_normal = normal;
 
     float r = rand(seed);
     bool front_face = dot(ray.dir, normal.xyz) < 0.0;
-    float ior = 1.33;
+    float ior = 1.5;
     ior = front_face ? 1.0/ior : ior;
     vec3 N = front_face ? normalize(normal.xyz) : -normalize(normal.xyz);
+    float cos_theta = min(dot(-normalize(ray.dir), N), 1.0);
 
-    if (r < transmission) {
-      float cos_theta = min(dot(-normalize(ray.dir), N), 1.0);
+    float specular = 0.5;
+    vec3 F0 = mix(vec3(0.08 * specular), hit_color.rgb, metallic);
+    vec3 F = F0 + (1.0 - F0) * pow(1.0 - cos_theta, 5.0);
+
+    float diffuse_weight = (1.0 - metallic) * (1.0 - transmission);
+    float specular_weight = mix(max(F.r, max(F.g, F.b)), 1.0, metallic);
+    float trans_weight = (1.0 - metallic) * transmission;
+
+    if (r < trans_weight) {
       float reflect_prob = schlick(cos_theta, ior);
       if (rand(seed) < reflect_prob) {
-        ray.dir = reflect(ray.dir, N);
+        vec3 H = ggx_sample(N, roughness, seed);
+        ray.dir = reflect(ray.dir, H);
+        // ray.dir = reflect(ray.dir, N);
+        // ray.dir = ray.dir + (roughness * (rand_vec3(seed) * 2.0 - 1.0));
       } else {
         ray.dir = refract(ray.dir, N, ior);
-        // ray.dir = on_hemisphere(first_normal, seed);
+        ray.dir = ray.dir + (roughness * (rand_vec3(seed) * 2.0 - 1.0));
       }
-    } else if (r < transmission + (1.0 - transmission) * metallic){
-      ray.dir = reflect(ray.dir, N) + (roughness * (rand_vec3(seed) * 2.0 - 1.0));
+    } else if (r < trans_weight + specular_weight) {
+      vec3 H = ggx_sample(N, roughness, seed);
+      ray.dir = reflect(ray.dir, H);
+      attenuation *= hit_color.rgb * F / specular_weight;
+      // ray.dir = ray.dir + (roughness * (rand_vec3(seed) * 2.0 - 1.0));
     } else {
       ray.dir = on_hemisphere(vec4(N, 1.0), seed);
+      attenuation *= hit_color.rgb * (1.0 - F) * (1.0 - metallic);
     }
   }
   albedo = vec4(color, 1.0);

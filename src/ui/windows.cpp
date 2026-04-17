@@ -19,6 +19,10 @@ void renderControls(data::Controls& control_data) {
   ImGui::Text("Pass Count: %d", control_data.frame_count);
   ImGui::SliderInt("Max Passes", &control_data.max_passes, 1,100);
 
+  ImGui::SliderFloat("Roughness", &control_data.roughness, 0.0f, 1.0f);
+  ImGui::SliderFloat("Metallic", &control_data.metallic, 0.0f, 1.0f);
+  ImGui::SliderFloat("Transmission", &control_data.transmission, 0.0f, 1.0f);
+
   ImGui::End();
 }
 
