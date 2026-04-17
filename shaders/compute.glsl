@@ -91,10 +91,11 @@ float hit_sphere(vec3 center, float radius, Ray r) {
 vec3 on_hemisphere(vec4 normal, inout uint seed) {
   vec3 v;
   float lensq;
+  int max_iter = 32;
   do {
     v = rand_vec3(seed) * 2.0 - 1.0;
     lensq = dot(v, v);
-  } while (lensq < 0.0001 || lensq >= 1.0);
+  } while ((lensq < 0.0001 || lensq >= 1.0) && --max_iter > 0);
   v = normalize(v);
   return dot(v, normal.xyz) > 0.0 ? v : -v;
 }
