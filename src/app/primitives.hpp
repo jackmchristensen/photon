@@ -19,7 +19,12 @@ struct SphereBuffer {
 };
 
 struct Mesh {
-  std::vector<glm::vec3> faces;
+  std::vector<glm::ivec3> faces;
+  int _pad;
+};
+
+struct Face {
+  glm::ivec3 indices;
   int _pad;
 };
 

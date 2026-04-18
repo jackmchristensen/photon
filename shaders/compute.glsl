@@ -10,6 +10,7 @@ layout(std140, binding = 0) uniform camera_block {
   int u_width;
   int u_height;
   int count;
+  int tri_count;
   int u_frame_count;
 };
 
@@ -24,16 +25,25 @@ struct Sphere {
   int pad[1];
 };
 
+struct Face {
+  ivec3 face_index;
+  int pad;
+};
+
 layout(std430, binding = 1) buffer sphere_block {
   Sphere spheres[];
 };
 
 layout(std430, binding = 2) buffer vert_block {
-  vec3 verts[];
+  vec4 verts[];
 };
 
 layout(std430, binding = 3) buffer indices_block {
   int indices[];
+};
+
+layout(std430, binding = 4) buffer faces_block {
+  Face faces[];
 };
 
 struct Ray {
@@ -99,8 +109,8 @@ float hit_sphere(vec3 center, float radius, Ray r) {
 // Möller–Trumbore triangle intersection algorithm
 // https://en.wikipedia.org/wiki/M%C3%B6ller%E2%80%93Trumbore_intersection_algorithm
 float hit_tri(Ray r, ivec3 triangle, out vec3 normal) {
-  vec3 edge_0 = verts[triangle.y] - verts[triangle.x];
-  vec3 edge_1 = verts[triangle.z] - verts[triangle.x];
+  vec3 edge_0 = verts[triangle.y].xyz - verts[triangle.x].xyz;
+  vec3 edge_1 = verts[triangle.z].xyz - verts[triangle.x].xyz;
 
   normal = cross(edge_0, edge_1);
   if (dot(normal, r.dir) > 0) return -1.0; // Cull backfaces
@@ -111,7 +121,7 @@ float hit_tri(Ray r, ivec3 triangle, out vec3 normal) {
   if (abs(determinate) < EPS) return -1.0; // Ray is parallel to tri
 
   float inv_det = 1.0 / determinate;
-  vec3 s = r.pos - verts[triangle.x];
+  vec3 s = r.pos - verts[triangle.x].xyz;
   float u = inv_det * dot(s, ray_cross_e1);
 
   if (u < -EPS || u-1.0 > EPS) return -1.0; // Outside edge_1 bounds
@@ -194,17 +204,19 @@ vec4 ray_color(inout Ray r, out vec4 normal, out bool is_hit, out float roughnes
   }
 
   vec3 face_normal = vec3(0.0);
-  float hit_dist = hit_tri(r, ivec3(indices[0], indices[1], indices[2]), face_normal);
-  if (hit_dist > -1.0) {
-    is_hit = true;
-    if (t > hit_dist) {
-      t = hit_dist;
-      color = vec4(1.0, 0.0, 1.0, 1.0);
-      normal = vec4(face_normal, 1.0);
-      roughness = 0.5;
-      metallic = 0.0;
-      transmission = 0.0;
-      emission = 0.0;
+  for (int i = 0; i < tri_count; i++) {
+    float hit_dist = hit_tri(r, faces[i].face_index, face_normal);
+    if (hit_dist > EPS) {
+      is_hit = true;
+      if (t > hit_dist) {
+        t = hit_dist;
+        color = vec4(1.0, 0.5, 0.5, 1.0);
+        normal = vec4(face_normal, 1.0);
+        roughness = 0.0;
+        metallic = 0.0;
+        transmission = 0.0;
+        emission = 0.0;
+      }
     }
   }
 
@@ -243,7 +255,7 @@ void main() {
   float transmission = 0.0;
   float emission = 0.0;
 
-  for (int i = 0; i < 12; i++) {
+  for (int i = 0; i < 8; i++) {
     vec4 hit_color = ray_color(ray, normal, is_hit, roughness, metallic, transmission, emission);
     if (!is_hit) {
       color = attenuation * hit_color.rgb;

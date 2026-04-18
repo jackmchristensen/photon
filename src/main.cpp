@@ -21,8 +21,30 @@
 #include <SDL3/SDL_stdinc.h>
 #include <cstdlib>
 #include <iostream>
+#include <fstream>
+#include <string>
 
-int main() {
+std::vector<std::string> split(std::string s, const std::string& delimiter) {
+    std::vector<std::string> tokens;
+    size_t pos = 0;
+    std::string token;
+    while ((pos = s.find(delimiter)) != std::string::npos) {
+        token = s.substr(0, pos);
+        tokens.push_back(token);
+        s.erase(0, pos + delimiter.length());
+    }
+    tokens.push_back(s);
+
+    return tokens;
+}
+
+int main(int argc, char* argv[]) {
+  if (argc > 2) {
+    printf("Too many arguments!");
+    return 1;
+  }
+  const char* path = argv[1];
+
   using namespace graphics;
   using namespace cam;
 
@@ -69,7 +91,7 @@ int main() {
   if (!makeVao(vao)) return 1;
 
   Buffer cam_ubo{};
-  if (!makeBuffer(GL_UNIFORM_BUFFER, sizeof(glm::mat4)*2 + sizeof(glm::vec4) + sizeof(GLuint)*4, nullptr, GL_DYNAMIC_DRAW, cam_ubo)) return 1;
+  if (!makeBuffer(GL_UNIFORM_BUFFER, sizeof(glm::mat4)*2 + sizeof(glm::vec4) + sizeof(GLuint)*5, nullptr, GL_DYNAMIC_DRAW, cam_ubo)) return 1;
   glBindBufferBase(GL_UNIFORM_BUFFER, 0, cam_ubo.id);
 
   data::Controls control_data;
@@ -79,21 +101,21 @@ int main() {
   std::vector<prim::Sphere> spheres;
   mat::principled main_mat = mat::principled{ glm::vec3(0.99f, 0.90f, 0.58f), control_data.roughness, control_data.metallic, control_data.transmission };
   spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .radius=100.0f, .material=mat::principled{ .color=glm::vec3(0.22f, 0.22f, 0.22f), .roughness=0.25f } });
-  spheres.push_back(prim::Sphere{ .position=glm::vec3(0.0f, 0.0f, 0.0f), .material=main_mat });
+  // spheres.push_back(prim::Sphere{ .position=glm::vec3(0.0f, 0.0f, 0.0f), .material=main_mat });
   // spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, 1.75f, 0.f), .radius=1.0f, .material=mat::principled{ .color=glm::vec3(1.f, 1.f, 1.f), .emission=1000.0f } });
-  for (int i = 0; i < 20; i++) {
-    float x = SDL_randf() * 5.0f - 2.5f;
-    float z = SDL_randf() * 5.0f - 2.5f;
-    float radius = SDL_randf() * 0.45f + 0.05f;
-    float metallic = SDL_randf() < 0.5f ? 0.0f : 1.0f;
-    float transmission = (SDL_randf() > 0.5f && metallic < 1.0f) ? 1.0f : 0.0f;
-    float y = sqrt((100*100) - x*x - z*z) - 100.0f - (0.5f - radius);
-    mat::principled mat = mat::principled{ glm::vec3(SDL_randf(), SDL_randf(), SDL_randf()),
-      SDL_randf(),
-      metallic,
-      transmission };
-    spheres.push_back(prim::Sphere{ glm::vec3(x, y, z), radius, mat });
-  }
+  // for (int i = 0; i < 20; i++) {
+  //   float x = SDL_randf() * 5.0f - 2.5f;
+  //   float z = SDL_randf() * 5.0f - 2.5f;
+  //   float radius = SDL_randf() * 0.45f + 0.05f;
+  //   float metallic = SDL_randf() < 0.5f ? 0.0f : 1.0f;
+  //   float transmission = (SDL_randf() > 0.5f && metallic < 1.0f) ? 1.0f : 0.0f;
+  //   float y = sqrt((100*100) - x*x - z*z) - 100.0f - (0.5f - radius);
+  //   mat::principled mat = mat::principled{ glm::vec3(SDL_randf(), SDL_randf(), SDL_randf()),
+  //     SDL_randf(),
+  //     metallic,
+  //     transmission };
+  //   spheres.push_back(prim::Sphere{ glm::vec3(x, y, z), radius, mat });
+  // }
   // spheres.push_back(prim::Sphere{ .position=glm::vec3(0.f, -100.5f, -0.f), .radius=100.f });
   GLuint sphere_count = spheres.size();
 
@@ -103,9 +125,52 @@ int main() {
 
   // --- Mesh ---
   std::vector<glm::vec4> verts;
-  verts.push_back(glm::vec4( 1.0f, 0.0f, 0.0f, 0.0f));
-  verts.push_back(glm::vec4( 0.0f, 1.732f, 0.0f, 0.0f));
-  verts.push_back(glm::vec4(-1.0f, 0.0f, 0.0f, 0.0f));
+  std::vector<prim::Face> faces;
+  int vert_count = 0;
+  int index_count = 0;
+  bool get_verts = false;
+  bool get_indices = false;
+
+  if (argc > 1) {
+    std::ifstream file(path);
+    std::string str;
+    while (std::getline(file, str)) {
+      std::vector line = split(str, " ");
+      if (line[0] == "element") {
+        if (line[1] == "vertex") vert_count = std::stoi(line[2]);
+        if (line[1] == "face") index_count = std::stoi(line[2]);
+      }
+      if (get_verts && vert_count > 0) {
+        verts.push_back(glm::vec4(std::stof(line[0]) * 10.0f,
+                                  std::stof(line[1]) * 10.0f - 0.85f,
+                                  std::stof(line[2]) * 10.0f,
+                                  1.0f));
+        vert_count--;
+      }
+      if (get_indices && index_count > 0) {
+        faces.push_back(prim::Face{ glm::vec3(std::stoi(line[1]),
+                                      std::stoi(line[2]),
+                                      std::stoi(line[3])) });
+        index_count--;
+      }
+      if (get_verts && vert_count == 0) {
+        get_verts = false;
+        get_indices = true;
+      }
+      if (line[0] == "end_header") {
+        get_verts = true;
+      }
+    }
+  }
+
+  int tri_count = faces.size();
+  // std::cout << faces.
+  // for (auto tri : faces) {
+  //   std::cout << "(" << tri.indices[0] << ", " << tri.indices[1] << ", " << tri.indices[2] << ")" << std::endl;
+  // }
+  // for (auto v : verts) {
+  //   std::cout << "(" << v[0] << ", " << v[1] << ", " << v[2] << ", " << v[3] << ")" << std::endl;
+  // }
 
   std::vector<GLuint> indices;
   indices.push_back(0);
@@ -118,6 +183,9 @@ int main() {
   Buffer indices_buffer;
   makeBuffer(GL_SHADER_STORAGE_BUFFER, sizeof(GLuint) * indices.size(), indices.data(), GL_DYNAMIC_DRAW, indices_buffer);
   glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, indices_buffer.id);
+  Buffer faces_buffer;
+  makeBuffer(GL_SHADER_STORAGE_BUFFER, sizeof(prim::Face) * faces.size(), faces.data(), GL_DYNAMIC_DRAW, faces_buffer);
+  glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, faces_buffer.id);
 
 
   // --- Timer ---
@@ -211,6 +279,7 @@ int main() {
     glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.width);            offset += sizeof(GLuint);
     glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.height);           offset += sizeof(GLuint);
     glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &sphere_count);              offset += sizeof(GLuint);
+    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &tri_count);                 offset += sizeof(GLuint);
     glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &control_data.frame_count);  offset += sizeof(GLuint);
 
     bindFramebuffer(viewport.fbo);
