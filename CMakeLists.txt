@@ -50,12 +50,20 @@ add_executable(photon
   ${SRC_DIR}/main.cpp
   ${SRC_DIR}/graphics/gl_utils.cpp
   ${SRC_DIR}/graphics/update_graphics.cpp
+  ${SRC_DIR}/graphics/init_optix.cu
   ${SRC_DIR}/app/app_context.cpp
   ${SRC_DIR}/app/frame_data.cpp
   ${SRC_DIR}/ui/imgui_utils.cpp
   ${SRC_DIR}/ui/windows.cpp
 )
-target_include_directories(photon PRIVATE ${SRC_DIR})
+
+set(OptiX_INSTALL_DIR "~/NVIDIA-OptiX-SDK-9.1.0-linux64-x86_64" CACHE PATH "Path to OptiX")
+target_include_directories(photon PRIVATE ${OptiX_INSTALL_DIR}/include)
+
+target_include_directories(photon PRIVATE 
+  ${SRC_DIR}
+  ${OptiX_INSTALL_DIR}/include
+)
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   add_custom_command(
@@ -78,6 +86,7 @@ target_link_libraries(photon PRIVATE SDL3::SDL3)
 
 find_package(CUDAToolkit REQUIRED)
 target_link_libraries(photon PRIVATE CUDA::cudart)
+target_link_libraries(photon PRIVATE CUDA::cuda_driver)
 
 target_link_libraries(photon PRIVATE imgui)
 target_link_libraries(imgui PUBLIC SDL3::SDL3 OpenGL::GL)
@@ -92,3 +101,5 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
 else()
   target_compile_definitions(photon PRIVATE SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders")
 endif()
+
+set_source_files_properties(${SRC_DIR}/graphics/init_optix.cu PROPERTIES LANGUAGE CUDA)

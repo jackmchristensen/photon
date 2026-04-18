@@ -13,10 +13,15 @@
 #include "graphics/gl_utils.hpp"
 #include "graphics/render_targets.hpp"
 #include "graphics/update_graphics.hpp"
+#include "graphics/init_optix.hpp"
 
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
+
+#include <optix_function_table_definition.h>
+#include <optix_stubs.h>
+#include <optix.h>
 
 #include <SDL3/SDL_stdinc.h>
 #include <cstdlib>
@@ -39,6 +44,10 @@ std::vector<std::string> split(std::string s, const std::string& delimiter) {
 }
 
 int main(int argc, char* argv[]) {
+  optixInit();
+
+  ox::init_optix();
+
   if (argc > 2) {
     printf("Too many arguments!");
     return 1;
