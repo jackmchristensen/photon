@@ -50,7 +50,7 @@
                 << "  " << optixGetErrorString(res) << "\n";                  \
       throw std::runtime_error("OptiX error");                                \
     }                                                                         \
-  } while(0) \
+  } while(0)                                                                  \
 
 #define CUDA_CHECK_HERE() do {                                                \
     cudaError_t e = cudaGetLastError();                                       \

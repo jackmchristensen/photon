@@ -149,9 +149,9 @@ int main(int argc, char* argv[]) {
         if (line[1] == "face") index_count = std::stoi(line[2]);
       }
       if (get_verts && vert_count > 0) {
-        verts.push_back(glm::vec4(std::stof(line[0]) * 10.0f,
-                                  std::stof(line[1]) * 10.0f - 0.85f,
-                                  std::stof(line[2]) * 10.0f,
+        verts.push_back(glm::vec4(std::stof(line[0]) * 30.0f + 1.0f,
+                                  std::stof(line[1]) * 30.0f - 2.5f,
+                                  std::stof(line[2]) * 30.0f,
                                   1.0f));
         vert_count--;
       }
@@ -173,7 +173,7 @@ int main(int argc, char* argv[]) {
 
   std::vector<float3> optix_verts;
   optix_verts.reserve(verts.size());
-  for (auto& v : verts) 
+  for (auto& v : verts)
     optix_verts.push_back({ v.x, v.y, v.z });
 
   std::vector<uint3> optix_indices;
@@ -310,11 +310,13 @@ int main(int argc, char* argv[]) {
     params.height       = viewport.height;
     params.frame_count  = control_data.frame_count;
 
-    CUDA_CHECK( cudaMemcpy((void*)d_params, &params, sizeof(Params), cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
+    CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_params), &params, sizeof(Params), cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
     OPTIX_CHECK( optixLaunch(state.pipeline, state.stream, d_params, sizeof(Params), &state.sbt, viewport.width, viewport.height, 1) );
     CUDA_CHECK( cudaStreamSynchronize(state.stream) );
+    // TODO: get rid of cudaMemcpy()
+    // use CUDA-GL interop instead
     std::vector<float4> host_output(viewport.width * viewport.height);
-    CUDA_CHECK( cudaMemcpy(host_output.data(), (void*)state.d_output,
+    CUDA_CHECK( cudaMemcpy(host_output.data(), reinterpret_cast<void**>(state.d_output),
                            viewport.width * viewport.height * sizeof(float4),
                             cudaMemcpyDeviceToHost) );
 

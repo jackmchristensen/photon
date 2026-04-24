@@ -60,10 +60,6 @@ OptixState init_optix(std::vector<float3> vertices, std::vector<uint3> indices, 
   pipelineOptions.pipelineLaunchParamsVariableName = "params"; // struct name in .cu file
 
   OptixModule module;
-  // For some reason I don't need to declare log or logSize here and it still works.
-  // Actually, I get a warning if I do try to declare them, for posterity's sake
-  // here's the declations:
-  // char log[2048]; size_t logSize = sizeof(log);
   OPTIX_CHECK_LOG( optixModuleCreate(context, &moduleOptions, &pipelineOptions,
       ptx.c_str(), ptx.size(), log, &logSize, &module) );
 
@@ -96,7 +92,7 @@ OptixState init_optix(std::vector<float3> vertices, std::vector<uint3> indices, 
   OptixProgramGroup groups[] = { raygenGroup, missGroup, hitGroup };
 
   OptixPipelineLinkOptions linkOptions = {};
-  linkOptions.maxTraceDepth = 1; // bounce count
+  linkOptions.maxTraceDepth = 12; // bounce count
 
   OPTIX_CHECK_LOG( optixPipelineCreate(context, &pipelineOptions, &linkOptions, groups, 3, log, &logSize, &pipeline) );
 
