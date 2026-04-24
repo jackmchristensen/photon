@@ -269,6 +269,12 @@ int main(int argc, char* argv[]) {
       updateState(flags, app, input, viewport);
       updateGraphicsState(flags, targets, viewport);
 
+      if (flags & VIEWPORT_RESIZE) {
+        CUDA_CHECK( cudaFree((void*)state.d_output) );
+        CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&state.d_output),
+                             viewport.width * viewport.height * sizeof(float4)) );
+      }
+
       // if (flags & RELOAD_SHADER) {
       //   std::cout << "Reload shader" << std::endl;
       //   reloadShader(compute, compute_prog, nullptr);
@@ -305,25 +311,17 @@ int main(int argc, char* argv[]) {
     params.frame_count  = control_data.frame_count;
 
     CUDA_CHECK( cudaMemcpy((void*)d_params, &params, sizeof(Params), cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
- 
-    if (viewport.texture.id) {
-      OPTIX_CHECK( optixLaunch(state.pipeline, state.stream, d_params, sizeof(Params), &state.sbt, viewport.width, viewport.height, 1) );
-      CUDA_CHECK( cudaStreamSynchronize(state.stream) );
-      std::vector<float4> host_output(viewport.width * viewport.height);
-      CUDA_CHECK( cudaMemcpy(host_output.data(), (void*)state.d_output, 
+    OPTIX_CHECK( optixLaunch(state.pipeline, state.stream, d_params, sizeof(Params), &state.sbt, viewport.width, viewport.height, 1) );
+    CUDA_CHECK( cudaStreamSynchronize(state.stream) );
+    std::vector<float4> host_output(viewport.width * viewport.height);
+    CUDA_CHECK( cudaMemcpy(host_output.data(), (void*)state.d_output,
                            viewport.width * viewport.height * sizeof(float4),
                             cudaMemcpyDeviceToHost) );
 
-      GLint w = 0, h = 0;
-      glGetTextureLevelParameteriv(viewport.texture.id, 0, GL_TEXTURE_WIDTH, &w);
-      glGetTextureLevelParameteriv(viewport.texture.id, 0, GL_TEXTURE_HEIGHT, &h);
-
-      glTextureSubImage2D(targets.albedo.id, 0, 0, 0,
+    glTextureSubImage2D(viewport.texture.id, 0, 0, 0,
                           viewport.width, viewport.height,
                           GL_RGBA, GL_FLOAT, host_output.data());
 
-    }
- 
     // GLuint offset = 0;
     // glBindBuffer(cam_ubo.target, cam_ubo.id);
     // glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.view[0][0]);              offset += sizeof(glm::mat4);
@@ -335,19 +333,19 @@ int main(int argc, char* argv[]) {
     // glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &tri_count);                 offset += sizeof(GLuint);
     // glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &control_data.frame_count);  offset += sizeof(GLuint);
 
-    useProgram(display_prog);
-    bindForDisplay(targets);
-    bindFramebuffer(viewport.fbo);
-    glViewport(0, 0, viewport.width, viewport.height);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    unbindFramebuffer();
-
-    GLint bound_tex = 0;
-    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound_tex);
-
-    GLint min_filter = 0;
-    glGetTextureParameteriv(viewport.texture.id, GL_TEXTURE_MIN_FILTER, &min_filter);
+    // useProgram(display_prog);
+    // bindForDisplay(targets);
+    // bindFramebuffer(viewport.fbo);
+    // glViewport(0, 0, viewport.width, viewport.height);
+    // glClear(GL_COLOR_BUFFER_BIT);
+    // glDrawArrays(GL_TRIANGLES, 0, 3);
+    // unbindFramebuffer();
+    //
+    // GLint bound_tex = 0;
+    // glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound_tex);
+    //
+    // GLint min_filter = 0;
+    // glGetTextureParameteriv(viewport.texture.id, GL_TEXTURE_MIN_FILTER, &min_filter);
 
     ImGui::Render();
     // Multi viewports don't work on Wayland which I'm using while writing this.

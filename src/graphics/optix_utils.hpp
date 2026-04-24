@@ -52,8 +52,9 @@
     }                                                                         \
   } while(0) \
 
-#define CUDA_CHECK_HERE() do { \
-    cudaError_t e = cudaGetLastError(); \
-    if (e != cudaSuccess) \
-        std::cerr << "CUDA error at " << __LINE__ << ": " << cudaGetErrorString(e) << "\n"; \
+#define CUDA_CHECK_HERE() do {                                                \
+    cudaError_t e = cudaGetLastError();                                       \
+    if (e != cudaSuccess)                                                     \
+        std::cerr << "CUDA error at " << __LINE__                             \
+        << ": " << cudaGetErrorString(e) << "\n";                             \
 } while(0)

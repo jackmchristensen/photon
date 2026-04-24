@@ -23,7 +23,6 @@ OptixState init_optix(std::vector<float3> vertices, std::vector<uint3> indices, 
 
   // Using cudaFree() seems like the easiest way to initialize CUDA but
   // needs to be run in a .cu file
-
   CUDA_CHECK( cudaFree(0) );
   CUcontext cuCtx;
   cuCtxGetCurrent(&cuCtx);
@@ -212,7 +211,7 @@ OptixState init_optix(std::vector<float3> vertices, std::vector<uint3> indices, 
     d_output,
     d_as_output,
     d_verts,
-    d_indices
+    d_indices,
   };
 }
 

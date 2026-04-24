@@ -12,10 +12,10 @@ __constant__ Params params;
 
 extern "C" __global__ void __raygen__rg() {
   uint3 idx = optixGetLaunchIndex();
-  uint3 dim = optixGetLaunchDimensions();
 
-  float u = (idx.x + 0.5f) / dim.x * 2.0f - 1.0f;
-  float v = (idx.y + 0.5f) / dim.y * 2.0f - 1.0f;
+  float aspect = (float)params.width / (float)params.height;
+  float u = ((idx.x + 0.5f) / params.width * 2.0f - 1.0f) * aspect;
+  float v = (idx.y + 0.5f) / params.height * 2.0f - 1.0f;
 
   float3 origin = make_float3(params.cam_pos.x, params.cam_pos.y, params.cam_pos.z);
   float3 direction = normalize(
