@@ -8,6 +8,7 @@ set(CMAKE_CUDA_STANDARD 17)
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+# set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} --relocatable-device-code=true")
 
 include(FetchContent)
 FetchContent_Declare(
@@ -57,7 +58,27 @@ add_executable(photon
   ${SRC_DIR}/ui/windows.cpp
 )
 
+# Set to OptiX path on this machine
 set(OptiX_INSTALL_DIR "~/NVIDIA-OptiX-SDK-9.1.0-linux64-x86_64" CACHE PATH "Path to OptiX")
+
+add_library(ray_trace_ptx OBJECT ${SRC_DIR}/graphics/ray_trace.cu)
+set_target_properties(ray_trace_ptx PROPERTIES
+  CUDA_PTX_COMPILATION ON
+)
+target_include_directories(ray_trace_ptx PRIVATE
+  ${SRC_DIR}
+  ${OptiX_INSTALL_DIR}/include
+)
+
+add_dependencies(photon ray_trace_ptx)
+
+add_custom_command(TARGET photon POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy
+    $<TARGET_OBJECTS:ray_trace_ptx>
+    ${CMAKE_SOURCE_DIR}/shaders/my_programs.ptx
+  COMMENT "Copying ray_trace PTX to shaders dir"
+)
+
 target_include_directories(photon PRIVATE ${OptiX_INSTALL_DIR}/include)
 
 target_include_directories(photon PRIVATE 
@@ -93,7 +114,7 @@ target_link_libraries(imgui PUBLIC SDL3::SDL3 OpenGL::GL)
 
 set_target_properties(photon PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY ${OUT_DIR}
-  CUDA_SEPARABLE_COMPILATION ON
+  CUDA_SEPARABLE_COMPILATION OFF
 )
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")

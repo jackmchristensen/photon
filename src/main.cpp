@@ -2,7 +2,6 @@
 #include "app/update_flags.hpp"
 #include "app/app_context.hpp"
 #include "app/camera.hpp"
-#include "app/lights.hpp"
 #include "app/frame_data.hpp"
 #include "app/controls_data.hpp"
 #include "app/primitives.hpp"
@@ -14,17 +13,21 @@
 #include "graphics/render_targets.hpp"
 #include "graphics/update_graphics.hpp"
 #include "graphics/init_optix.hpp"
+#include "graphics/optix_params.hpp"
+#include "graphics/optix_utils.hpp"
 
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
 #include "imgui_impl_sdl3.h"
 
+#include <cuda.h>
+#include <cuda_runtime_api.h>
+#include <driver_types.h>
+#include <glm/ext/quaternion_geometric.hpp>
 #include <optix_function_table_definition.h>
 #include <optix_stubs.h>
 #include <optix.h>
 
-#include <SDL3/SDL_stdinc.h>
-#include <cstdlib>
 #include <iostream>
 #include <fstream>
 #include <string>
@@ -44,10 +47,6 @@ std::vector<std::string> split(std::string s, const std::string& delimiter) {
 }
 
 int main(int argc, char* argv[]) {
-  optixInit();
-
-  ox::init_optix();
-
   if (argc > 2) {
     printf("Too many arguments!");
     return 1;
@@ -172,6 +171,16 @@ int main(int argc, char* argv[]) {
     }
   }
 
+  std::vector<float3> optix_verts;
+  optix_verts.reserve(verts.size());
+  for (auto& v : verts) 
+    optix_verts.push_back({ v.x, v.y, v.z });
+
+  std::vector<uint3> optix_indices;
+  optix_indices.reserve(faces.size());
+  for (auto& f : faces)
+    optix_indices.push_back({ (uint)f.indices.x, (uint)f.indices.y, (uint)f.indices.z });
+
   int tri_count = faces.size();
   // std::cout << faces.
   // for (auto tri : faces) {
@@ -220,8 +229,12 @@ int main(int argc, char* argv[]) {
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-  useProgram(compute_prog);
-  bindForCompute(targets);
+  // useProgram(compute_prog);
+  // bindForCompute(targets);
+
+  OptixState state = ox::init_optix(optix_verts, optix_indices, config.width, config.height);
+  CUdeviceptr d_params;
+  CUDA_CHECK( cudaMalloc((void**)&d_params, sizeof(Params)) ); CUDA_CHECK_HERE();
 
   UpdateFlags flags = NONE;
   while ((flags & STOP) != STOP) {
@@ -256,48 +269,85 @@ int main(int argc, char* argv[]) {
       updateState(flags, app, input, viewport);
       updateGraphicsState(flags, targets, viewport);
 
-      if (flags & RELOAD_SHADER) {
-        std::cout << "Reload shader" << std::endl;
-        reloadShader(compute, compute_prog, nullptr);
-        reloadShader(vertex, fragment, display_prog, nullptr);
-        flags &= ~RELOAD_SHADER;
-      }
+      // if (flags & RELOAD_SHADER) {
+      //   std::cout << "Reload shader" << std::endl;
+      //   reloadShader(compute, compute_prog, nullptr);
+      //   reloadShader(vertex, fragment, display_prog, nullptr);
+      //   flags &= ~RELOAD_SHADER;
+      // }
 
-      useProgram(compute_prog);
-      bindForCompute(targets);
+      // useProgram(compute_prog);
+      // bindForCompute(targets);
 
-      GLuint gx = (viewport.width + 16 - 1) / 16;
-      GLuint gy = (viewport.height + 16 - 1) / 16;
-      glDispatchCompute(gx, gy, 1);
+      // GLuint gx = (viewport.width + 16 - 1) / 16;
+      // GLuint gy = (viewport.height + 16 - 1) / 16;
+      // glDispatchCompute(gx, gy, 1);
 
-      glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
+      // glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
 
-      useProgram(display_prog);
-      bindForDisplay(targets);
+      // useProgram(display_prog);
+      // bindForDisplay(targets);
     }
 
     // TODO: move out of main loop
     auto& c = activeCamera(app);
     glm::vec4 pos = glm::vec4(glm::vec3(c.position), 1.f);
 
-    GLuint offset = 0;
-    glBindBuffer(cam_ubo.target, cam_ubo.id);
-    glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.view[0][0]);              offset += sizeof(glm::mat4);
-    glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.proj[0][0]);              offset += sizeof(glm::mat4);
-    glBufferSubData(cam_ubo.target, offset, sizeof(glm::vec4), &pos.x);                     offset += sizeof(glm::vec4);
-    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.width);            offset += sizeof(GLuint);
-    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.height);           offset += sizeof(GLuint);
-    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &sphere_count);              offset += sizeof(GLuint);
-    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &tri_count);                 offset += sizeof(GLuint);
-    glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &control_data.frame_count);  offset += sizeof(GLuint);
+    Params params;
+    params.handle       = state.asHandle;
+    params.output       = (float4*)state.d_output;
+    params.cam_pos      = { c.position.x, c.position.y, c.position.z, 0.0f, };
+    params.cam_dir      = { c.forward.x, c.forward.y, c.forward.z, 0.0f };
+    params.cam_right    = { glm::cross(c.forward, c.up).x, glm::cross(c.forward, c.up).y, glm::cross(c.forward, c.up).z, 0.0f };
+    params.cam_up       = { c.up.x, c.up.y, c.up.z, 0.0f };
+    params.width        = viewport.width;
+    params.height       = viewport.height;
+    params.frame_count  = control_data.frame_count;
 
+    CUDA_CHECK( cudaMemcpy((void*)d_params, &params, sizeof(Params), cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
+ 
+    if (viewport.texture.id) {
+      OPTIX_CHECK( optixLaunch(state.pipeline, state.stream, d_params, sizeof(Params), &state.sbt, viewport.width, viewport.height, 1) );
+      CUDA_CHECK( cudaStreamSynchronize(state.stream) );
+      std::vector<float4> host_output(viewport.width * viewport.height);
+      CUDA_CHECK( cudaMemcpy(host_output.data(), (void*)state.d_output, 
+                           viewport.width * viewport.height * sizeof(float4),
+                            cudaMemcpyDeviceToHost) );
+
+      GLint w = 0, h = 0;
+      glGetTextureLevelParameteriv(viewport.texture.id, 0, GL_TEXTURE_WIDTH, &w);
+      glGetTextureLevelParameteriv(viewport.texture.id, 0, GL_TEXTURE_HEIGHT, &h);
+
+      glTextureSubImage2D(targets.albedo.id, 0, 0, 0,
+                          viewport.width, viewport.height,
+                          GL_RGBA, GL_FLOAT, host_output.data());
+
+    }
+ 
+    // GLuint offset = 0;
+    // glBindBuffer(cam_ubo.target, cam_ubo.id);
+    // glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.view[0][0]);              offset += sizeof(glm::mat4);
+    // glBufferSubData(cam_ubo.target, offset, sizeof(glm::mat4), &c.proj[0][0]);              offset += sizeof(glm::mat4);
+    // glBufferSubData(cam_ubo.target, offset, sizeof(glm::vec4), &pos.x);                     offset += sizeof(glm::vec4);
+    // glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.width);            offset += sizeof(GLuint);
+    // glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &viewport.height);           offset += sizeof(GLuint);
+    // glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &sphere_count);              offset += sizeof(GLuint);
+    // glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &tri_count);                 offset += sizeof(GLuint);
+    // glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &control_data.frame_count);  offset += sizeof(GLuint);
+
+    useProgram(display_prog);
+    bindForDisplay(targets);
     bindFramebuffer(viewport.fbo);
     glViewport(0, 0, viewport.width, viewport.height);
     glClear(GL_COLOR_BUFFER_BIT);
-
     glDrawArrays(GL_TRIANGLES, 0, 3);
-
     unbindFramebuffer();
+
+    GLint bound_tex = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound_tex);
+
+    GLint min_filter = 0;
+    glGetTextureParameteriv(viewport.texture.id, GL_TEXTURE_MIN_FILTER, &min_filter);
 
     ImGui::Render();
     // Multi viewports don't work on Wayland which I'm using while writing this.

@@ -306,7 +306,7 @@ void main() {
   float weight = 1.0 / float(u_frame_count + 1u);
   vec4 accumulated = mix(previous, albedo, weight);
 
-  imageStore(u_albedo, pixel, accumulated);
+  imageStore(u_albedo, pixel, imageLoad(u_albedo, pixel));
   imageStore(u_depth, pixel, depth);
   imageStore(u_normal, pixel, first_normal);
 }
