@@ -42,7 +42,7 @@ OptixState init_optix(std::vector<float3> vertices, std::vector<uint3> indices, 
   OPTIX_CHECK( optixDeviceContextCreate(cuCtx, &options, &context) );
 
   // Pass .cu file where ray tracing functions are written to OptiX
-  std::string ptx = readFile(SHADER_DIR "/my_programs.ptx");
+  std::string ptx = readFile(SHADER_DIR "/ray_trace.ptx");
   if (ptx.empty()) {
       std::cerr << "Failed to load PTX file!\n";
       return {};

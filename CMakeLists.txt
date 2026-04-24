@@ -8,6 +8,7 @@ set(CMAKE_CUDA_STANDARD 17)
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
+set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} -G -lineinfo")
 # set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} --relocatable-device-code=true")
 
 include(FetchContent)
@@ -72,10 +73,11 @@ target_include_directories(ray_trace_ptx PRIVATE
 
 add_dependencies(photon ray_trace_ptx)
 
-add_custom_command(TARGET photon POST_BUILD
+add_custom_target(copy_ptx ALL
   COMMAND ${CMAKE_COMMAND} -E copy
     $<TARGET_OBJECTS:ray_trace_ptx>
-    ${CMAKE_SOURCE_DIR}/shaders/my_programs.ptx
+    ${CMAKE_SOURCE_DIR}/shaders/ray_trace.ptx
+  DEPENDS ray_trace_ptx
   COMMENT "Copying ray_trace PTX to shaders dir"
 )
 

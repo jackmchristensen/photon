@@ -1,5 +1,6 @@
 #include <optix.h>
 #include <optix_device.h>
+#include <curand_kernel.h>
 
 #include "sutil/vec_math.h"
 #include "optix_params.hpp"
@@ -23,7 +24,6 @@ extern "C" __global__ void __raygen__rg() {
     + u * make_float3(params.cam_right.x, params.cam_right.y, params.cam_right.z)
     - v * make_float3(params.cam_up.x,    params.cam_up.y,    params.cam_up.z)
   );
-  float3 color = {};
   unsigned int p0, p1, p2;
 
   optixTrace(params.handle,
@@ -56,8 +56,15 @@ extern "C" __global__ void __closesthit__ch() {
   float2 bary = optixGetTriangleBarycentrics();
   int primIdx = optixGetPrimitiveIndex();
 
-  float3 color = make_float3(bary.x, bary.y, 1.0f - bary.x - bary.y);
-  optixSetPayload_0(__float_as_uint(color.x));
-  optixSetPayload_1(__float_as_uint(color.y));
-  optixSetPayload_2(__float_as_uint(color.z));
+  unsigned int seed = primIdx;
+  curandState s;
+
+  curand_init(seed, 0, 0, &s);
+  float r = curand_uniform(&s);
+  float g = curand_uniform(&s);
+  float b = curand_uniform(&s);
+
+  optixSetPayload_0(__float_as_uint(r));
+  optixSetPayload_1(__float_as_uint(g));
+  optixSetPayload_2(__float_as_uint(1.0f));
 }

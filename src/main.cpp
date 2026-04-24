@@ -149,8 +149,8 @@ int main(int argc, char* argv[]) {
         if (line[1] == "face") index_count = std::stoi(line[2]);
       }
       if (get_verts && vert_count > 0) {
-        verts.push_back(glm::vec4(std::stof(line[0]) * 30.0f + 1.0f,
-                                  std::stof(line[1]) * 30.0f - 2.5f,
+        verts.push_back(glm::vec4(std::stof(line[0]) * 30.0f,
+                                  std::stof(line[1]) * 30.0f - 3.0f,
                                   std::stof(line[2]) * 30.0f,
                                   1.0f));
         vert_count--;
@@ -232,6 +232,8 @@ int main(int argc, char* argv[]) {
   // useProgram(compute_prog);
   // bindForCompute(targets);
 
+  // TODO: Move all (or as much as I can) OptiX stuff to graphics/ directory
+  // No CUDA calls should be made directly in main.cpp
   OptixState state = ox::init_optix(optix_verts, optix_indices, config.width, config.height);
   CUdeviceptr d_params;
   CUDA_CHECK( cudaMalloc((void**)&d_params, sizeof(Params)) ); CUDA_CHECK_HERE();
@@ -311,18 +313,20 @@ int main(int argc, char* argv[]) {
     params.frame_count  = control_data.frame_count;
 
     CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_params), &params, sizeof(Params), cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
-    OPTIX_CHECK( optixLaunch(state.pipeline, state.stream, d_params, sizeof(Params), &state.sbt, viewport.width, viewport.height, 1) );
-    CUDA_CHECK( cudaStreamSynchronize(state.stream) );
-    // TODO: get rid of cudaMemcpy()
-    // use CUDA-GL interop instead
-    std::vector<float4> host_output(viewport.width * viewport.height);
-    CUDA_CHECK( cudaMemcpy(host_output.data(), reinterpret_cast<void**>(state.d_output),
+    if (viewport.width > 0 && viewport.height > 0) {
+      OPTIX_CHECK( optixLaunch(state.pipeline, state.stream, d_params, sizeof(Params), &state.sbt, viewport.width, viewport.height, 1) );
+      CUDA_CHECK( cudaStreamSynchronize(state.stream) );
+      // TODO: get rid of cudaMemcpy()
+      // use CUDA-GL interop instead
+      std::vector<float4> host_output(viewport.width * viewport.height);
+      CUDA_CHECK( cudaMemcpy(host_output.data(), reinterpret_cast<void**>(state.d_output),
                            viewport.width * viewport.height * sizeof(float4),
                             cudaMemcpyDeviceToHost) );
 
-    glTextureSubImage2D(viewport.texture.id, 0, 0, 0,
+      glTextureSubImage2D(viewport.texture.id, 0, 0, 0,
                           viewport.width, viewport.height,
                           GL_RGBA, GL_FLOAT, host_output.data());
+    }
 
     // GLuint offset = 0;
     // glBindBuffer(cam_ubo.target, cam_ubo.id);
