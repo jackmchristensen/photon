@@ -56,10 +56,13 @@ int main(int argc, char* argv[]) {
   using namespace graphics;
   using namespace cam;
 
+  // Although I'm resizing the output from OptiX to match the viewport dimensions
+  // it seems like it still uses the initial size as a maximum so I'm just
+  // setting it to be the size of my monitor so it doesn't segfault
   AppConfig config {
     .title      = "VoxRay",
-    .width      = 2160,
-    .height     = 1280,
+    .width      = 2880,
+    .height     = 1800,
     .gl_major   = 4,
     .gl_minor   = 3
   };
@@ -149,7 +152,7 @@ int main(int argc, char* argv[]) {
         if (line[1] == "face") index_count = std::stoi(line[2]);
       }
       if (get_verts && vert_count > 0) {
-        verts.push_back(glm::vec4(std::stof(line[0]) * 30.0f,
+        verts.push_back(glm::vec4(std::stof(line[0]) * 30.0f + 0.75f,
                                   std::stof(line[1]) * 30.0f - 3.0f,
                                   std::stof(line[2]) * 30.0f,
                                   1.0f));
@@ -171,10 +174,10 @@ int main(int argc, char* argv[]) {
     }
   }
 
-  std::vector<float3> optix_verts;
+  std::vector<float4> optix_verts;
   optix_verts.reserve(verts.size());
   for (auto& v : verts)
-    optix_verts.push_back({ v.x, v.y, v.z });
+    optix_verts.push_back({ v.x, v.y, v.z, 0.0f });
 
   std::vector<uint3> optix_indices;
   optix_indices.reserve(faces.size());
@@ -319,7 +322,7 @@ int main(int argc, char* argv[]) {
       // TODO: get rid of cudaMemcpy()
       // use CUDA-GL interop instead
       std::vector<float4> host_output(viewport.width * viewport.height);
-      CUDA_CHECK( cudaMemcpy(host_output.data(), reinterpret_cast<void**>(state.d_output),
+      CUDA_CHECK( cudaMemcpy(host_output.data(), reinterpret_cast<void*>(state.d_output),
                            viewport.width * viewport.height * sizeof(float4),
                             cudaMemcpyDeviceToHost) );
 

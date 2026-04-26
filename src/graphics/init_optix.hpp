@@ -9,6 +9,6 @@
 
 namespace ox {
 
-OptixState init_optix(std::vector<float3> vertices, std::vector<uint3> indices, int width, int height);
+OptixState init_optix(std::vector<float4> vertices, std::vector<uint3> indices, int width, int height);
 
 } // namespace ox
