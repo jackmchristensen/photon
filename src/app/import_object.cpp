@@ -41,13 +41,37 @@ void import_obj(const char *path, prim::Mesh& mesh) {
       auto f1 = split(line[2], "/");
       auto f2 = split(line[3], "/");
 
-      mesh.vertex_indices.push_back(make_uint3(std::stoi(f0[0])-1,
+      // Mesh made up of tris
+      if (line.size() < 5) {
+        mesh.vertex_indices.push_back(make_uint3(std::stoi(f0[0])-1,
                                                   std::stoi(f1[0])-1,
                                                   std::stoi(f2[0])-1));
 
-      mesh.normal_indices.push_back(make_uint3(std::stoi(f0[2])-1,
+        mesh.normal_indices.push_back(make_uint3(std::stoi(f0[2])-1,
                                                   std::stoi(f1[2])-1,
                                                   std::stoi(f2[2])-1));
+      }
+
+      // Mesh made up of quads
+      else if (line.size() == 5) {
+        auto f3 = split(line[4], "/");
+
+        mesh.vertex_indices.push_back(make_uint3(std::stoi(f0[0])-1,
+                                                  std::stoi(f1[0])-1,
+                                                  std::stoi(f2[0])-1));
+
+        mesh.vertex_indices.push_back(make_uint3(std::stoi(f0[0])-1,
+                                                  std::stoi(f2[0])-1,
+                                                  std::stoi(f3[0])-1));
+
+        mesh.normal_indices.push_back(make_uint3(std::stoi(f0[2])-1,
+                                                  std::stoi(f1[2])-1,
+                                                  std::stoi(f2[2])-1));
+
+        mesh.normal_indices.push_back(make_uint3(std::stoi(f0[2])-1,
+                                                  std::stoi(f2[2])-1,
+                                                  std::stoi(f3[2])-1));
+      }
     }
   }
 }
