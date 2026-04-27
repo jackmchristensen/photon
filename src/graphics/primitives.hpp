@@ -3,7 +3,7 @@
 #include <glm/glm.hpp>
 #include <cuda_runtime.h>
 
-#include "app/materials.hpp"
+#include "materials.hpp"
 
 namespace prim {
 

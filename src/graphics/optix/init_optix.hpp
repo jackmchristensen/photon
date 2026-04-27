@@ -7,7 +7,7 @@
 #include <vector>
 
 #include "optix_params.hpp"
-#include "app/primitives.hpp"
+#include "graphics/primitives.hpp"
 
 namespace ox {
 

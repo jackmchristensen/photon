@@ -1,4 +1,4 @@
-#include "graphics/optix_params.hpp"
+#include "optix_params.hpp"
 #include "init_optix.hpp"
 
 #include "optix_types.h"

@@ -163,6 +163,8 @@ extern "C" __global__ void __closesthit__ch() {
   const float3 H = ggx_sample(N, data->roughness, s);
   const float3 bounce_ray = reflect(ray_dir, H);
 
+  const float3 dif_bounce_ray = on_hemisphere(N, s);
+
   const float t = optixGetRayTmax();
   const float3 hit_pos = ray_pos + t * ray_dir;
 
@@ -180,9 +182,9 @@ extern "C" __global__ void __closesthit__ch() {
   optixSetPayload_2(__float_as_uint(color.y));
   optixSetPayload_3(__float_as_uint(color.z));
 
-  optixSetPayload_4(__float_as_uint(bounce_ray.x));
-  optixSetPayload_5(__float_as_uint(bounce_ray.y));
-  optixSetPayload_6(__float_as_uint(bounce_ray.z));
+  optixSetPayload_4(__float_as_uint(dif_bounce_ray.x));
+  optixSetPayload_5(__float_as_uint(dif_bounce_ray.y));
+  optixSetPayload_6(__float_as_uint(dif_bounce_ray.z));
 
   optixSetPayload_7(__float_as_uint(hit_pos.x));
   optixSetPayload_8(__float_as_uint(hit_pos.y));

@@ -1,12 +1,8 @@
-#include "app/import_object.hpp"
-#include "app/materials.hpp"
 #include "app/update_flags.hpp"
 #include "app/app_context.hpp"
 #include "app/camera.hpp"
 #include "app/frame_data.hpp"
 #include "app/controls_data.hpp"
-#include "app/primitives.hpp"
-#include "app/import_object.hpp"
 
 #include "ui/imgui_utils.hpp"
 #include "ui/viewport_window.hpp"
@@ -14,9 +10,11 @@
 #include "graphics/gl_utils.hpp"
 #include "graphics/render_targets.hpp"
 #include "graphics/update_graphics.hpp"
-#include "graphics/init_optix.hpp"
-#include "graphics/optix_params.hpp"
-#include "graphics/optix_utils.hpp"
+#include "graphics/import_object.hpp"
+#include "graphics/primitives.hpp"
+#include "graphics/optix/init_optix.hpp"
+#include "graphics/optix/optix_params.hpp"
+#include "graphics/optix/optix_utils.hpp"
 
 #include "imgui.h"
 #include "imgui_impl_opengl3.h"
@@ -38,14 +36,14 @@ void fill_materials(std::vector<prim::Mesh>& meshes) {
   meshes[0].material = prim::Material{
     .diffuse_color=make_float3(1.0f, 0.5f, 0.5f),
     .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-    .roughness=0.5f,
+    .roughness=1.0f,
     .metallic=0.0f,
     .transmission=0.0f
   };
 
 
   // Cornel box
-  // Camera right wall
+  // Camera left wall
   meshes[1].material = prim::Material{
     .diffuse_color=make_float3(1.0f, 0.0f, 0.0f),
     .emission_color=make_float3(0.0f, 0.0f, 0.0f),
@@ -61,7 +59,7 @@ void fill_materials(std::vector<prim::Mesh>& meshes) {
     .metallic=0.0f,
     .transmission=0.0f
   };
-  // Camera left wall
+  // Camera right wall
   meshes[3].material = prim::Material{
     .diffuse_color=make_float3(0.0f, 1.0f, 0.0f),
     .emission_color=make_float3(0.0f, 0.0f, 0.0f),

@@ -50,11 +50,11 @@ target_include_directories(imgui PUBLIC
 add_executable(photon
   ${SRC_DIR}/main.cpp
   ${SRC_DIR}/graphics/gl_utils.cpp
+  ${SRC_DIR}/graphics/import_object.cpp
   ${SRC_DIR}/graphics/update_graphics.cpp
-  ${SRC_DIR}/graphics/init_optix.cu
+  ${SRC_DIR}/graphics/optix/init_optix.cpp
   ${SRC_DIR}/app/app_context.cpp
   ${SRC_DIR}/app/frame_data.cpp
-  ${SRC_DIR}/app/import_object.cpp
   ${SRC_DIR}/ui/imgui_utils.cpp
   ${SRC_DIR}/ui/windows.cpp
 )
@@ -62,7 +62,7 @@ add_executable(photon
 # Set to OptiX path on this machine
 set(OptiX_INSTALL_DIR "~/NVIDIA-OptiX-SDK-9.1.0-linux64-x86_64" CACHE PATH "Path to OptiX")
 
-add_library(ray_trace_ptx OBJECT ${SRC_DIR}/graphics/ray_trace.cu)
+add_library(ray_trace_ptx OBJECT ${SRC_DIR}/graphics/optix/ray_trace.cu)
 set_target_properties(ray_trace_ptx PROPERTIES
   CUDA_PTX_COMPILATION ON
 )
@@ -124,5 +124,3 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
 else()
   target_compile_definitions(photon PRIVATE SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders")
 endif()
-
-set_source_files_properties(${SRC_DIR}/graphics/init_optix.cu PROPERTIES LANGUAGE CUDA)
