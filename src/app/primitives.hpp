@@ -1,6 +1,7 @@
 // app/primitives.hpp
 #pragma once
 #include <glm/glm.hpp>
+#include <cuda_runtime.h>
 
 #include "app/materials.hpp"
 
@@ -18,9 +19,21 @@ struct SphereBuffer {
   Sphere spheres[];
 };
 
+struct Material {
+  float3  diffuse_color;
+  float3  emission_color;
+  float   roughness;
+  float   metallic;
+  float   transmission;
+};
+
 struct Mesh {
-  std::vector<glm::ivec3> faces;
-  int _pad;
+  std::vector<float4> vertices;
+  std::vector<float3> normals;
+  std::vector<uint3> vertex_indices;
+  std::vector<uint3> normal_indices;
+
+  Material material;
 };
 
 struct Face {

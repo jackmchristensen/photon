@@ -1,10 +1,10 @@
 // app/import_object.hpp
 #pragma once
 
-#include <tuple>
+#include "primitives.hpp"
 
 namespace app {
 
-std::tuple<float4, int3> read_ply(const char* path);
+void import_obj(const char* path, prim::Mesh& mesh);
 
 } // namespace app

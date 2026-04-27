@@ -48,14 +48,19 @@ extern "C" __global__ void __raygen__rg() {
 }
 
 extern "C" __global__ void __miss__m() {
+  const MissData* data = (const MissData*)optixGetSbtDataPointer();
+
   float3 direction = normalize(optixGetWorldRayDirection());
   float t = 0.5f * (direction.y + 1.0f);
 
-  float3 sky_color = (1.0f-t)*make_float3(1.0f, 1.0f, 1.0f) + t*make_float3(0.5f, 0.7f, 1.0f);
+  float3 ground_color = make_float3(1.0f);
+  float3 sky_color    = data->bg_color;
 
-  optixSetPayload_0(__float_as_uint(sky_color.x));
-  optixSetPayload_1(__float_as_uint(sky_color.y));
-  optixSetPayload_2(__float_as_uint(sky_color.z));
+  float3 background_color = (1.0f-t)*ground_color + t*sky_color;
+
+  optixSetPayload_0(__float_as_uint(background_color.x));
+  optixSetPayload_1(__float_as_uint(background_color.y));
+  optixSetPayload_2(__float_as_uint(background_color.z));
 }
 
 extern "C" __global__ void __closesthit__ch() {
@@ -63,14 +68,12 @@ extern "C" __global__ void __closesthit__ch() {
 
   float2 bary = optixGetTriangleBarycentrics();
   const int prim_idx = optixGetPrimitiveIndex();
+  const uint3 n_idx = data->normal_indices[prim_idx];
 
-  const float3 ray_dir         = optixGetWorldRayDirection();
-  const uint3 idx = data->indices[prim_idx];
-
-  const float3 v0   = make_float3( data->vertices[ idx.x ] );
-  const float3 v1   = make_float3( data->vertices[ idx.y ] );
-  const float3 v2   = make_float3( data->vertices[ idx.z ] );
-  const float3 N_0  = normalize( cross( v1-v0, v2-v0 ) );
+  const float3 n0 = data->normals[n_idx.x];
+  const float3 n1 = data->normals[n_idx.y];
+  const float3 n2 = data->normals[n_idx.z];
+  float3 N = normalize( (1.0f - bary.x - bary.y)*n0 + bary.x*n1 + bary.y*n2 );
 
   unsigned int seed = prim_idx;
   curandState s;
@@ -80,7 +83,7 @@ extern "C" __global__ void __closesthit__ch() {
   float g = curand_uniform(&s);
   float b = curand_uniform(&s);
 
-  optixSetPayload_0(__float_as_uint(N_0.x));
-  optixSetPayload_1(__float_as_uint(N_0.y));
-  optixSetPayload_2(__float_as_uint(N_0.z));
+  optixSetPayload_0(__float_as_uint(N.x));
+  optixSetPayload_1(__float_as_uint(N.y));
+  optixSetPayload_2(__float_as_uint(N.z));
 }

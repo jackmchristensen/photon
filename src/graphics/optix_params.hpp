@@ -4,6 +4,7 @@
 #include <optix_types.h>
 #include <cuda_runtime.h>
 #include <optix_stubs.h>
+#include <vector>
 
 struct __align__(16) Params {
   OptixTraversableHandle handle;
@@ -50,14 +51,16 @@ struct RaygenData {
 };
 
 struct MissData {
-  float4 bg_color;
+  float3 bg_color;
 };
 
 struct HitGroupData {
   float3  emission_color;
   float3  diffuse_color;
   float4* vertices;
-  uint3*  indices;
+  uint3*  vertex_indices;
+  float3* normals;
+  uint3*  normal_indices;
 };
 
 typedef Record<RaygenData>   RaygenRecord;
@@ -76,6 +79,8 @@ struct OptixState {
   OptixShaderBindingTable sbt;
   CUdeviceptr             d_output;
   CUdeviceptr             d_as_output;
-  CUdeviceptr             d_verts;
-  CUdeviceptr             d_indices;
+  std::vector<CUdeviceptr>  d_vertices;
+  std::vector<CUdeviceptr>  d_vertex_indices;
+  std::vector<CUdeviceptr>  d_normals;
+  std::vector<CUdeviceptr>  d_normal_indices;
 };

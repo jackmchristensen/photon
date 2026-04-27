@@ -97,10 +97,14 @@
 	// .globl	__miss__m
 .visible .entry __miss__m()
 {
-	.reg .f32 	%f<16>;
+	.reg .f32 	%f<19>;
 	.reg .b32 	%r<7>;
+	.reg .b64 	%rd<2>;
 
 
+	// begin inline asm
+	call (%rd1), _optix_get_sbt_data_ptr_64, ();
+	// end inline asm
 	// begin inline asm
 	call (%f1), _optix_get_world_ray_direction_x, ();
 	// end inline asm
@@ -118,21 +122,24 @@
 	mov.f32 	%f9, 0f3F800000;
 	fma.rn.f32 	%f10, %f2, %f8, 0f3F800000;
 	mul.f32 	%f11, %f10, 0f3F000000;
-	sub.f32 	%f12, %f9, %f11;
-	fma.rn.f32 	%f13, %f11, 0f3F000000, %f12;
-	fma.rn.f32 	%f14, %f11, 0f3F333333, %f12;
-	add.f32 	%f15, %f11, %f12;
-	mov.b32 	%r2, %f13;
+	ld.f32 	%f12, [%rd1];
+	ld.f32 	%f13, [%rd1+4];
+	ld.f32 	%f14, [%rd1+8];
+	sub.f32 	%f15, %f9, %f11;
+	fma.rn.f32 	%f16, %f12, %f11, %f15;
+	fma.rn.f32 	%f17, %f13, %f11, %f15;
+	fma.rn.f32 	%f18, %f14, %f11, %f15;
+	mov.b32 	%r2, %f16;
 	mov.u32 	%r1, 0;
 	// begin inline asm
 	call _optix_set_payload, (%r1, %r2);
 	// end inline asm
-	mov.b32 	%r4, %f14;
+	mov.b32 	%r4, %f17;
 	mov.u32 	%r3, 1;
 	// begin inline asm
 	call _optix_set_payload, (%r3, %r4);
 	// end inline asm
-	mov.b32 	%r6, %f15;
+	mov.b32 	%r6, %f18;
 	mov.u32 	%r5, 2;
 	// begin inline asm
 	call _optix_set_payload, (%r5, %r6);
@@ -143,7 +150,7 @@
 	// .globl	__closesthit__ch
 .visible .entry __closesthit__ch()
 {
-	.reg .f32 	%f<45>;
+	.reg .f32 	%f<32>;
 	.reg .b32 	%r<11>;
 	.reg .b64 	%rd<12>;
 
@@ -152,62 +159,65 @@
 	call (%rd1), _optix_get_sbt_data_ptr_64, ();
 	// end inline asm
 	// begin inline asm
+	call (%f1, %f2), _optix_get_triangle_barycentrics, ();
+	// end inline asm
+	// begin inline asm
 	call (%r1), _optix_read_primitive_idx, ();
 	// end inline asm
-	ld.u64 	%rd2, [%rd1+32];
+	ld.u64 	%rd2, [%rd1+48];
 	mul.wide.s32 	%rd3, %r1, 12;
 	add.s64 	%rd4, %rd2, %rd3;
 	ld.u32 	%r8, [%rd4];
 	ld.u32 	%r9, [%rd4+4];
 	ld.u32 	%r10, [%rd4+8];
-	ld.u64 	%rd5, [%rd1+24];
-	mul.wide.u32 	%rd6, %r8, 16;
+	ld.u64 	%rd5, [%rd1+40];
+	mul.wide.u32 	%rd6, %r8, 12;
 	add.s64 	%rd7, %rd5, %rd6;
-	.pragma "used_bytes_mask 4095";
-	ld.v4.f32 	{%f1, %f2, %f3, %f4}, [%rd7];
-	mov.u32 	%r2, 0;
-	mov.u32 	%r4, 1;
-	mov.u32 	%r6, 2;
-	mul.wide.u32 	%rd8, %r9, 16;
+	ld.f32 	%f3, [%rd7];
+	ld.f32 	%f4, [%rd7+4];
+	ld.f32 	%f5, [%rd7+8];
+	mul.wide.u32 	%rd8, %r9, 12;
 	add.s64 	%rd9, %rd5, %rd8;
-	.pragma "used_bytes_mask 4095";
-	ld.v4.f32 	{%f8, %f9, %f10, %f11}, [%rd9];
-	mul.wide.u32 	%rd10, %r10, 16;
+	ld.f32 	%f6, [%rd9];
+	ld.f32 	%f7, [%rd9+4];
+	ld.f32 	%f8, [%rd9+8];
+	mul.wide.u32 	%rd10, %r10, 12;
 	add.s64 	%rd11, %rd5, %rd10;
-	.pragma "used_bytes_mask 4095";
-	ld.v4.f32 	{%f15, %f16, %f17, %f18}, [%rd11];
-	sub.f32 	%f22, %f8, %f1;
-	sub.f32 	%f23, %f9, %f2;
-	sub.f32 	%f24, %f10, %f3;
-	sub.f32 	%f25, %f15, %f1;
-	sub.f32 	%f26, %f16, %f2;
-	sub.f32 	%f27, %f17, %f3;
-	mul.f32 	%f28, %f23, %f27;
-	mul.f32 	%f29, %f24, %f26;
-	sub.f32 	%f30, %f28, %f29;
-	mul.f32 	%f31, %f24, %f25;
-	mul.f32 	%f32, %f22, %f27;
-	sub.f32 	%f33, %f31, %f32;
-	mul.f32 	%f34, %f22, %f26;
-	mul.f32 	%f35, %f23, %f25;
-	sub.f32 	%f36, %f34, %f35;
-	mul.f32 	%f37, %f33, %f33;
-	fma.rn.f32 	%f38, %f30, %f30, %f37;
-	fma.rn.f32 	%f39, %f36, %f36, %f38;
-	sqrt.rn.f32 	%f40, %f39;
-	rcp.rn.f32 	%f41, %f40;
-	mul.f32 	%f42, %f41, %f30;
-	mul.f32 	%f43, %f41, %f33;
-	mul.f32 	%f44, %f36, %f41;
-	mov.b32 	%r3, %f42;
+	ld.f32 	%f9, [%rd11];
+	ld.f32 	%f10, [%rd11+4];
+	ld.f32 	%f11, [%rd11+8];
+	mov.f32 	%f12, 0f3F800000;
+	sub.f32 	%f13, %f12, %f1;
+	sub.f32 	%f14, %f13, %f2;
+	mul.f32 	%f15, %f1, %f6;
+	mul.f32 	%f16, %f1, %f7;
+	mul.f32 	%f17, %f1, %f8;
+	fma.rn.f32 	%f18, %f14, %f3, %f15;
+	fma.rn.f32 	%f19, %f14, %f4, %f16;
+	fma.rn.f32 	%f20, %f14, %f5, %f17;
+	fma.rn.f32 	%f21, %f2, %f9, %f18;
+	fma.rn.f32 	%f22, %f2, %f10, %f19;
+	fma.rn.f32 	%f23, %f2, %f11, %f20;
+	mul.f32 	%f24, %f22, %f22;
+	fma.rn.f32 	%f25, %f21, %f21, %f24;
+	fma.rn.f32 	%f26, %f23, %f23, %f25;
+	sqrt.rn.f32 	%f27, %f26;
+	rcp.rn.f32 	%f28, %f27;
+	mul.f32 	%f29, %f21, %f28;
+	mul.f32 	%f30, %f22, %f28;
+	mul.f32 	%f31, %f23, %f28;
+	mov.b32 	%r3, %f29;
+	mov.u32 	%r2, 0;
 	// begin inline asm
 	call _optix_set_payload, (%r2, %r3);
 	// end inline asm
-	mov.b32 	%r5, %f43;
+	mov.b32 	%r5, %f30;
+	mov.u32 	%r4, 1;
 	// begin inline asm
 	call _optix_set_payload, (%r4, %r5);
 	// end inline asm
-	mov.b32 	%r7, %f44;
+	mov.b32 	%r7, %f31;
+	mov.u32 	%r6, 2;
 	// begin inline asm
 	call _optix_set_payload, (%r6, %r7);
 	// end inline asm

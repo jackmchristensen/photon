@@ -3,12 +3,14 @@
 
 #include <optix_stubs.h>
 #include <cuda_runtime.h>
+
 #include <vector>
 
 #include "optix_params.hpp"
+#include "app/primitives.hpp"
 
 namespace ox {
 
-OptixState init_optix(std::vector<float4> vertices, std::vector<uint3> indices, int width, int height);
+OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int height);
 
 } // namespace ox

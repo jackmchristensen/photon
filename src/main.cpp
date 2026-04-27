@@ -1,3 +1,4 @@
+#include "app/import_object.hpp"
 #include "app/materials.hpp"
 #include "app/update_flags.hpp"
 #include "app/app_context.hpp"
@@ -5,6 +6,7 @@
 #include "app/frame_data.hpp"
 #include "app/controls_data.hpp"
 #include "app/primitives.hpp"
+#include "app/import_object.hpp"
 
 #include "ui/imgui_utils.hpp"
 #include "ui/viewport_window.hpp"
@@ -29,29 +31,32 @@
 #include <optix.h>
 
 #include <iostream>
-#include <fstream>
 #include <string>
 
-std::vector<std::string> split(std::string s, const std::string& delimiter) {
-    std::vector<std::string> tokens;
-    size_t pos = 0;
-    std::string token;
-    while ((pos = s.find(delimiter)) != std::string::npos) {
-        token = s.substr(0, pos);
-        tokens.push_back(token);
-        s.erase(0, pos + delimiter.length());
-    }
-    tokens.push_back(s);
-
-    return tokens;
-}
+// std::vector<std::string> split(std::string s, const std::string& delimiter) {
+//     std::vector<std::string> tokens;
+//     size_t pos = 0;
+//     std::string token;
+//     while ((pos = s.find(delimiter)) != std::string::npos) {
+//         token = s.substr(0, pos);
+//         tokens.push_back(token);
+//         s.erase(0, pos + delimiter.length());
+//     }
+//     tokens.push_back(s);
+//
+//     return tokens;
+// }
 
 int main(int argc, char* argv[]) {
-  if (argc > 2) {
-    printf("Too many arguments!");
-    return 1;
+  // if (argc > 2) {
+  //   printf("Too many arguments!");
+  //   return 1;
+  // }
+  std::vector<char*> paths;
+  for (int i = 1; i < argc; i++) {
+    paths.push_back(argv[i]);
   }
-  const char* path = argv[1];
+  // const char* path = paths[1];
 
   using namespace graphics;
   using namespace cam;
@@ -141,37 +146,43 @@ int main(int argc, char* argv[]) {
   int index_count = 0;
   bool get_verts = false;
   bool get_indices = false;
+  std::vector<prim::Mesh> meshes;
 
   if (argc > 1) {
-    std::ifstream file(path);
-    std::string str;
-    while (std::getline(file, str)) {
-      std::vector line = split(str, " ");
-      if (line[0] == "element") {
-        if (line[1] == "vertex") vert_count = std::stoi(line[2]);
-        if (line[1] == "face") index_count = std::stoi(line[2]);
-      }
-      if (get_verts && vert_count > 0) {
-        verts.push_back(glm::vec4(std::stof(line[0]) * 30.0f + 0.75f,
-                                  std::stof(line[1]) * 30.0f - 3.0f,
-                                  std::stof(line[2]) * 30.0f,
-                                  1.0f));
-        vert_count--;
-      }
-      if (get_indices && index_count > 0) {
-        faces.push_back(prim::Face{ glm::vec3(std::stoi(line[1]),
-                                      std::stoi(line[2]),
-                                      std::stoi(line[3])) });
-        index_count--;
-      }
-      if (get_verts && vert_count == 0) {
-        get_verts = false;
-        get_indices = true;
-      }
-      if (line[0] == "end_header") {
-        get_verts = true;
-      }
+    for (int i = 1; i < argc; i++) {
+      prim::Mesh mesh = {};
+      app::import_obj(paths[i-1], mesh);
+      meshes.push_back(mesh);
     }
+    // std::ifstream file(path);
+    // std::string str;
+    // while (std::getline(file, str)) {
+    //   std::vector line = split(str, " ");
+    //   if (line[0] == "element") {
+    //     if (line[1] == "vertex") vert_count = std::stoi(line[2]);
+    //     if (line[1] == "face") index_count = std::stoi(line[2]);
+    //   }
+    //   if (get_verts && vert_count > 0) {
+    //     verts.push_back(glm::vec4(std::stof(line[0]) * 30.0f + 0.75f,
+    //                               std::stof(line[1]) * 30.0f - 3.0f,
+    //                               std::stof(line[2]) * 30.0f,
+    //                               1.0f));
+    //     vert_count--;
+    //   }
+    //   if (get_indices && index_count > 0) {
+    //     faces.push_back(prim::Face{ glm::vec3(std::stoi(line[1]),
+    //                                   std::stoi(line[2]),
+    //                                   std::stoi(line[3])) });
+    //     index_count--;
+    //   }
+    //   if (get_verts && vert_count == 0) {
+    //     get_verts = false;
+    //     get_indices = true;
+    //   }
+    //   if (line[0] == "end_header") {
+    //     get_verts = true;
+    //   }
+    // }
   }
 
   std::vector<float4> optix_verts;
@@ -237,7 +248,7 @@ int main(int argc, char* argv[]) {
 
   // TODO: Move all (or as much as I can) OptiX stuff to graphics/ directory
   // No CUDA calls should be made directly in main.cpp
-  OptixState state = ox::init_optix(optix_verts, optix_indices, config.width, config.height);
+  OptixState state = ox::init_optix(meshes, config.width, config.height);
   CUdeviceptr d_params;
   CUDA_CHECK( cudaMalloc((void**)&d_params, sizeof(Params)) ); CUDA_CHECK_HERE();
 

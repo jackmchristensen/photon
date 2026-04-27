@@ -54,6 +54,7 @@ add_executable(photon
   ${SRC_DIR}/graphics/init_optix.cu
   ${SRC_DIR}/app/app_context.cpp
   ${SRC_DIR}/app/frame_data.cpp
+  ${SRC_DIR}/app/import_object.cpp
   ${SRC_DIR}/ui/imgui_utils.cpp
   ${SRC_DIR}/ui/windows.cpp
 )

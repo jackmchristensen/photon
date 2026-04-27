@@ -1,12 +1,13 @@
+#include "graphics/optix_params.hpp"
 #include "init_optix.hpp"
 
 #include "optix_types.h"
 #include "optix_utils.hpp"
-#include "sutil/vec_math.h"
 
 #include <string>
 #include <fstream>
 #include <iostream>
+#include <numeric>
 
 std::string readFile(const char* path) {
   std::fstream in { path };
@@ -35,7 +36,9 @@ void create_context(TracerState& state) {
   state.context = context;
 }
 
-void create_sbt(OptixState& state) {
+// Based off the optixPathTracer example in the examples directory
+// in the Optix SDK
+void create_sbt(OptixState& state, size_t mesh_count) {
   CUdeviceptr d_raygen_record;
   const size_t raygen_record_size = sizeof( RaygenRecord );
   CUDA_CHECK( cudaMalloc( reinterpret_cast<void**>( &d_raygen_record ), raygen_record_size ) );
@@ -56,7 +59,7 @@ void create_sbt(OptixState& state) {
 
   MissRecord ms_sbt[1];
   OPTIX_CHECK( optixSbtRecordPackHeader( state.missGroup,  &ms_sbt[0] ) );
-  ms_sbt[0].data.bg_color = make_float4( 0.0f );
+  ms_sbt[0].data.bg_color = make_float3( 0.5f, 0.7f, 1.0f );
 
   CUDA_CHECK( cudaMemcpy(
               reinterpret_cast<void*>( d_miss_records ),
@@ -65,24 +68,26 @@ void create_sbt(OptixState& state) {
               cudaMemcpyHostToDevice
               ) );
  
-  CUdeviceptr  d_hitgroup_records;
+  CUdeviceptr d_hitgroup_records;
   const size_t hitgroup_record_size = sizeof( HitGroupRecord );
-  CUDA_CHECK( cudaMalloc(
-              reinterpret_cast<void**>( &d_hitgroup_records ),
-              hitgroup_record_size
-              ) );
 
-  HitGroupRecord hitgroup_records;
-  OPTIX_CHECK( optixSbtRecordPackHeader( state.hitGroup, &hitgroup_records ) );
-  hitgroup_records.data.emission_color = make_float3(0.0f, 0.0f, 0.0f);
-  hitgroup_records.data.diffuse_color  = make_float3(1.0f, 0.5f, 0.5f);
-  hitgroup_records.data.vertices       = reinterpret_cast<float4*>( state.d_verts );
-  hitgroup_records.data.indices        = reinterpret_cast<uint3*>( state.d_indices );
+  std::vector<HitGroupRecord> hitgroup_records(mesh_count);
 
-  CUDA_CHECK( cudaMemcpy(
-              reinterpret_cast<void*>( d_hitgroup_records ),
-              &hitgroup_records,
-              hitgroup_record_size,
+  for (int i = 0; i < mesh_count; i++) {
+    OPTIX_CHECK( optixSbtRecordPackHeader( state.hitGroup, &hitgroup_records[i] ) );
+    hitgroup_records[i].data.emission_color  = make_float3(0.0f, 0.0f, 0.0f);
+    hitgroup_records[i].data.diffuse_color   = make_float3(1.0f, 0.5f, 0.5f);
+    hitgroup_records[i].data.vertices        = reinterpret_cast<float4*>( state.d_vertices[i] );
+    hitgroup_records[i].data.vertex_indices  = reinterpret_cast<uint3*>( state.d_vertex_indices[i] );
+    hitgroup_records[i].data.normals         = reinterpret_cast<float3*>( state.d_normals[i] );
+    hitgroup_records[i].data.normal_indices  = reinterpret_cast<uint3*>( state.d_normal_indices[i] );
+  }
+
+  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_hitgroup_records),
+        hitgroup_records.size() * sizeof(HitGroupRecord)) );
+  CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>( d_hitgroup_records ),
+              hitgroup_records.data(),
+              hitgroup_records.size() * sizeof(HitGroupRecord),
               cudaMemcpyHostToDevice
               ) );
 
@@ -92,10 +97,10 @@ void create_sbt(OptixState& state) {
   state.sbt.missRecordCount             = 1;
   state.sbt.hitgroupRecordBase          = d_hitgroup_records;
   state.sbt.hitgroupRecordStrideInBytes = static_cast<uint32_t>( hitgroup_record_size );
-  state.sbt.hitgroupRecordCount         = 1;
+  state.sbt.hitgroupRecordCount         = hitgroup_records.size();
 }
 
-OptixState init_optix(std::vector<float4> vertices, std::vector<uint3> indices, int width, int height) {
+OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int height) {
   OptixResult result = optixInit();
   if (result != OPTIX_SUCCESS) {
     std::cerr << "optixInit failed: " << result << std::endl;
@@ -179,60 +184,91 @@ OptixState init_optix(std::vector<float4> vertices, std::vector<uint3> indices, 
 
   OPTIX_CHECK( optixPipelineSetStackSize(pipeline, 2 * 1024, 2 * 1024, 2 * 1024, 1) );
 
-  CUdeviceptr d_verts;
-  CUdeviceptr d_indices;
-  size_t vert_size = sizeof(float4) * vertices.size();
-  size_t inds_size = sizeof(uint3)  * indices.size();
-  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_verts), vert_size) );    CUDA_CHECK_HERE();
-  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_indices), inds_size) );  CUDA_CHECK_HERE();
+  size_t mesh_count = meshes.size();
 
-  CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_verts), vertices.data(), vert_size, cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
-  CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_indices), indices.data(), inds_size, cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
+  std::vector<CUdeviceptr> d_vertices(mesh_count);
+  std::vector<CUdeviceptr> d_vertex_indices(mesh_count);
+  std::vector<CUdeviceptr> d_normals(mesh_count);
+  std::vector<CUdeviceptr> d_normal_indices(mesh_count);
 
-  std::vector<CUdeviceptr> vertexBuffers = { d_verts };
-
-  OptixBuildInput buildInput = {};
-  buildInput.type = OPTIX_BUILD_INPUT_TYPE_TRIANGLES;
-  buildInput.triangleArray.vertexBuffers = vertexBuffers.data();
-  buildInput.triangleArray.numVertices = vertices.size();
-  buildInput.triangleArray.vertexFormat = OPTIX_VERTEX_FORMAT_FLOAT3;
-  buildInput.triangleArray.vertexStrideInBytes = sizeof(float4);
-  buildInput.triangleArray.indexBuffer = d_indices;
-  buildInput.triangleArray.numIndexTriplets = indices.size();
-  buildInput.triangleArray.indexFormat = OPTIX_INDICES_FORMAT_UNSIGNED_INT3;
-  buildInput.triangleArray.indexStrideInBytes = sizeof(uint3);
-
-  uint32_t flags = OPTIX_GEOMETRY_FLAG_NONE;
-  buildInput.triangleArray.flags = &flags;
-  buildInput.triangleArray.numSbtRecords = 1;
+  std::vector<OptixBuildInput> buildInputs(mesh_count);
+  std::vector<uint32_t> flags(mesh_count, OPTIX_GEOMETRY_FLAG_NONE);
 
   OptixAccelBuildOptions accelOptions = {};
   accelOptions.buildFlags = OPTIX_BUILD_FLAG_NONE;
   accelOptions.operation  = OPTIX_BUILD_OPERATION_BUILD;
 
-  OptixAccelBufferSizes sizes;
-  OPTIX_CHECK( optixAccelComputeMemoryUsage(context, &accelOptions, &buildInput, 1, &sizes) );
+  std::vector<uint32_t> sbt_offsets(mesh_count);
+  std::iota(sbt_offsets.begin(), sbt_offsets.end(), 0);
+ 
+  CUdeviceptr d_sbt_offsets;
+  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_sbt_offsets), mesh_count*sizeof(uint32_t)) );
+  CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_sbt_offsets), sbt_offsets.data(),
+        mesh_count * sizeof(uint32_t), cudaMemcpyHostToDevice) );
+
+  for (int i = 0; i < mesh_count; i++) {
+    size_t vertex_size          = meshes[i].vertices.size()       * sizeof(float4);
+    size_t vertex_indices_size  = meshes[i].vertex_indices.size() * sizeof(uint3);
+    size_t normals_size         = meshes[i].normals.size()        * sizeof(float3);
+    size_t normal_indices_size  = meshes[i].normal_indices.size() * sizeof(uint3);
+
+    CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_vertices[i]), vertex_size) );    CUDA_CHECK_HERE();
+    CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_vertex_indices[i]), vertex_indices_size) );    CUDA_CHECK_HERE();
+    CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_normals[i]), normals_size) );    CUDA_CHECK_HERE();
+    CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_normal_indices[i]), normal_indices_size) );    CUDA_CHECK_HERE();
+
+    CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_vertices[i]),       meshes[i].vertices.data(),
+          vertex_size, cudaMemcpyHostToDevice) );
+    CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_vertex_indices[i]), meshes[i].vertex_indices.data(),
+          vertex_indices_size, cudaMemcpyHostToDevice) );
+    CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_normals[i]),        meshes[i].normals.data(),
+          normals_size, cudaMemcpyHostToDevice) );
+    CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_normal_indices[i]), meshes[i].normal_indices.data(),
+          normal_indices_size, cudaMemcpyHostToDevice) );
+
+    buildInputs[i].type = OPTIX_BUILD_INPUT_TYPE_TRIANGLES;
+    buildInputs[i].triangleArray.vertexBuffers = &d_vertices[i];
+    buildInputs[i].triangleArray.numVertices = meshes[i].vertices.size();
+    buildInputs[i].triangleArray.vertexFormat = OPTIX_VERTEX_FORMAT_FLOAT3;
+    buildInputs[i].triangleArray.vertexStrideInBytes = sizeof(float4);
+    buildInputs[i].triangleArray.indexBuffer = d_vertex_indices[i];
+    buildInputs[i].triangleArray.numIndexTriplets = meshes[i].vertex_indices.size();
+    buildInputs[i].triangleArray.indexFormat = OPTIX_INDICES_FORMAT_UNSIGNED_INT3;
+    buildInputs[i].triangleArray.indexStrideInBytes = sizeof(uint3);
+    buildInputs[i].triangleArray.flags = &flags[i];
+    buildInputs[i].triangleArray.numSbtRecords = 1;
+    buildInputs[i].triangleArray.sbtIndexOffsetBuffer = d_sbt_offsets + i*sizeof(uint32_t);
+    buildInputs[i].triangleArray.sbtIndexOffsetSizeInBytes = sizeof(uint32_t);
+    buildInputs[i].triangleArray.sbtIndexOffsetStrideInBytes = sizeof(uint32_t);
+  }
+
+  OptixAccelBufferSizes totalSizes;
+  OPTIX_CHECK( optixAccelComputeMemoryUsage(context, &accelOptions, buildInputs.data(), buildInputs.size(), &totalSizes) );
 
   CUdeviceptr d_temp, d_as_output;
-  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_temp),   sizes.tempSizeInBytes) );   CUDA_CHECK_HERE();
-  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_as_output), sizes.outputSizeInBytes) ); CUDA_CHECK_HERE();
+  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_temp), totalSizes.tempSizeInBytes) );   CUDA_CHECK_HERE();
+  CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_as_output), totalSizes.outputSizeInBytes) ); CUDA_CHECK_HERE();
 
   OptixTraversableHandle asHandle;
-  OPTIX_CHECK( optixAccelBuild(context, stream, &accelOptions, &buildInput, 1,
-      d_temp, sizes.tempSizeInBytes,
-      d_as_output, sizes.outputSizeInBytes,
-      &asHandle, nullptr, 0) );
+  OPTIX_CHECK( optixAccelBuild(context, stream,
+      &accelOptions, buildInputs.data(),
+      buildInputs.size(), d_temp,
+      totalSizes.tempSizeInBytes, d_as_output,
+      totalSizes.outputSizeInBytes, &asHandle,
+      nullptr, 0) );
 
   CUDA_CHECK( cudaStreamSynchronize(stream) );
   CUDA_CHECK( cudaFree(reinterpret_cast<void*>(d_temp)) );
 
   OptixState state = {};
-  state.raygenGroup = raygenGroup;
-  state.missGroup   = missGroup;
-  state.hitGroup    = hitGroup;
-  state.d_verts     = d_verts;
-  state.d_indices   = d_indices;
-  create_sbt(state);
+  state.raygenGroup       = raygenGroup;
+  state.missGroup         = missGroup;
+  state.hitGroup          = hitGroup;
+  state.d_vertices        = d_vertices;
+  state.d_vertex_indices  = d_vertex_indices;
+  state.d_normals         = d_normals;
+  state.d_normal_indices  = d_normal_indices;
+  create_sbt(state, mesh_count);
 
   CUDA_CHECK( cudaStreamSynchronize(stream) );
   CUDA_CHECK( cudaDeviceSynchronize() );
@@ -252,8 +288,10 @@ OptixState init_optix(std::vector<float4> vertices, std::vector<uint3> indices, 
     state.sbt,
     d_output,
     d_as_output,
-    d_verts,
-    d_indices,
+    d_vertices,
+    d_vertex_indices,
+    d_normals,
+    d_normal_indices,
   };
 }
 
