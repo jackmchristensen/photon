@@ -127,7 +127,7 @@ inline glm::mat4 viewProject(const Camera& c) {
 inline Camera makeCamera(
   const glm::vec3& position,
   const glm::vec3& target,
-  float fov_deg   = 12.f,
+  float fov_deg   = 60.f,
   float aspect    = 16.f/9.f,
   float near_clip = 0.1f,
   float far_clip  = 1000.f
@@ -154,7 +154,7 @@ inline Camera makeCamera(
 }
 
 inline Camera makeDefaultCamera() {
-  return makeCamera(glm::vec3(0.f, 0.f, 5.f), glm::vec3(0.f, 0.f, 0.f));
+  return makeCamera(glm::vec3(0.f, 1.f, 7.5f), glm::vec3(0.f, 1.5f, 0.f));
 }
 
 }; // namespace cam

@@ -33,20 +33,6 @@
 #include <iostream>
 #include <string>
 
-// std::vector<std::string> split(std::string s, const std::string& delimiter) {
-//     std::vector<std::string> tokens;
-//     size_t pos = 0;
-//     std::string token;
-//     while ((pos = s.find(delimiter)) != std::string::npos) {
-//         token = s.substr(0, pos);
-//         tokens.push_back(token);
-//         s.erase(0, pos + delimiter.length());
-//     }
-//     tokens.push_back(s);
-//
-//     return tokens;
-// }
-
 int main(int argc, char* argv[]) {
   // if (argc > 2) {
   //   printf("Too many arguments!");
@@ -319,12 +305,13 @@ int main(int argc, char* argv[]) {
     params.handle       = state.asHandle;
     params.output       = (float4*)state.d_output;
     params.cam_pos      = { c.position.x, c.position.y, c.position.z, 0.0f, };
-    params.cam_dir      = { c.forward.x, c.forward.y, c.forward.z, 0.0f };
-    params.cam_right    = { glm::cross(c.forward, c.up).x, glm::cross(c.forward, c.up).y, glm::cross(c.forward, c.up).z, 0.0f };
-    params.cam_up       = { c.up.x, c.up.y, c.up.z, 0.0f };
+    params.cam_dir      = { -c.view[0][2], -c.view[1][2], -c.view[2][2], 0.0f };
+    params.cam_up       = {  c.view[0][1],  c.view[1][1],  c.view[2][1], 0.0f };
+    params.cam_right    = {  c.view[0][0],  c.view[1][0],  c.view[2][0], 0.0f };
     params.width        = viewport.width;
     params.height       = viewport.height;
     params.frame_count  = control_data.frame_count;
+    params.fov          = c.fov_deg;
 
     CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_params), &params, sizeof(Params), cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
     if (viewport.width > 0 && viewport.height > 0) {

@@ -13,6 +13,7 @@ struct __align__(16) Params {
   float4  cam_dir;
   float4  cam_up;
   float4  cam_right;
+  float   fov;
   int     width;
   int     height;
   int     frame_count;

@@ -16,7 +16,7 @@ std::string readFile(const char* path) {
 
 namespace ox {
 
-void create_context(TracerState& state) {
+void create_context(OptixState& state) {
   // Initialize CUDA
   CUDA_CHECK( cudaFree( 0 ) );
 
@@ -107,32 +107,19 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
     return {};
   }
 
-  // Using cudaFree() seems like the easiest way to initialize CUDA but
-  // needs to be run in a .cu file
-  CUDA_CHECK( cudaFree(0) );
-  CUcontext cuCtx;
-  cuCtxGetCurrent(&cuCtx);
+  OptixState state = {};
+  create_context(state);
+
+  // Pass the .cu file where ray tracing functions are written (ray_trace.cu
+  // in this case) to OptiX
+  std::string ptx = readFile(SHADER_DIR "/ray_trace.ptx");
+  if (ptx.empty()) {
+    std::cerr << "Failed to load PTX file!\n";
+    return {};
+  }
 
   CUstream stream;
   CUDA_CHECK(cudaStreamCreate(&stream));
-
-  OptixDeviceContext context;
-  OptixDeviceContextOptions options = {};
-#ifndef NDEBUG
-  options.validationMode = OPTIX_DEVICE_CONTEXT_VALIDATION_MODE_ALL;
-  options.logCallbackFunction = [](unsigned int level, const char* tag, const char* msg, void*) {
-    std::cerr << "[OptiX][" << tag << "] " << msg << "\n";
-  };
-  options.logCallbackLevel = 4;
-#endif
-  OPTIX_CHECK( optixDeviceContextCreate(cuCtx, &options, &context) );
-
-  // Pass .cu file where ray tracing functions are written to OptiX
-  std::string ptx = readFile(SHADER_DIR "/ray_trace.ptx");
-  if (ptx.empty()) {
-      std::cerr << "Failed to load PTX file!\n";
-      return {};
-  }
 
   OptixModuleCompileOptions moduleOptions = {};
   moduleOptions.optLevel    = OPTIX_COMPILE_OPTIMIZATION_DEFAULT;
@@ -146,7 +133,7 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   pipelineOptions.pipelineLaunchParamsVariableName = "params"; // struct name in .cu file
 
   OptixModule module;
-  OPTIX_CHECK_LOG( optixModuleCreate(context, &moduleOptions, &pipelineOptions,
+  OPTIX_CHECK_LOG( optixModuleCreate(state.context, &moduleOptions, &pipelineOptions,
       ptx.c_str(), ptx.size(), log, &logSize, &module) );
 
   OptixProgramGroup raygenGroup, missGroup, hitGroup;
@@ -158,13 +145,13 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   pgDesc.kind                     = OPTIX_PROGRAM_GROUP_KIND_RAYGEN;
   pgDesc.raygen.module            = module;
   pgDesc.raygen.entryFunctionName = "__raygen__rg";
-  OPTIX_CHECK_LOG( optixProgramGroupCreate(context, &pgDesc, 1, &pgOptions, log, &logSize, &raygenGroup) );
+  OPTIX_CHECK_LOG( optixProgramGroupCreate(state.context, &pgDesc, 1, &pgOptions, log, &logSize, &raygenGroup) );
 
   // Miss
   pgDesc.kind                   = OPTIX_PROGRAM_GROUP_KIND_MISS;
   pgDesc.miss.module            = module;
   pgDesc.miss.entryFunctionName = "__miss__m";
-  OPTIX_CHECK_LOG( optixProgramGroupCreate(context, &pgDesc, 1, &pgOptions, log, &logSize, &missGroup) );
+  OPTIX_CHECK_LOG( optixProgramGroupCreate(state.context, &pgDesc, 1, &pgOptions, log, &logSize, &missGroup) );
 
   // Hit
   pgDesc.kind                         = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
@@ -172,7 +159,7 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   pgDesc.hitgroup.entryFunctionNameCH = "__closesthit__ch";
   pgDesc.hitgroup.moduleAH            = nullptr; // any hit
   pgDesc.hitgroup.entryFunctionNameAH = nullptr;
-  OPTIX_CHECK_LOG( optixProgramGroupCreate(context, &pgDesc, 1, &pgOptions, log, &logSize, &hitGroup) );
+  OPTIX_CHECK_LOG( optixProgramGroupCreate(state.context, &pgDesc, 1, &pgOptions, log, &logSize, &hitGroup) );
 
   OptixPipeline pipeline;
   OptixProgramGroup groups[] = { raygenGroup, missGroup, hitGroup };
@@ -180,7 +167,7 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   OptixPipelineLinkOptions linkOptions = {};
   linkOptions.maxTraceDepth = 12; // bounce count
 
-  OPTIX_CHECK_LOG( optixPipelineCreate(context, &pipelineOptions, &linkOptions, groups, 3, log, &logSize, &pipeline) );
+  OPTIX_CHECK_LOG( optixPipelineCreate(state.context, &pipelineOptions, &linkOptions, groups, 3, log, &logSize, &pipeline) );
 
   OPTIX_CHECK( optixPipelineSetStackSize(pipeline, 2 * 1024, 2 * 1024, 2 * 1024, 1) );
 
@@ -200,7 +187,9 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
 
   std::vector<uint32_t> sbt_offsets(mesh_count);
   std::iota(sbt_offsets.begin(), sbt_offsets.end(), 0);
- 
+
+  // Allocate all memory for Sbt upfront rather than in the loop
+  // Keeps things a bit cleaner and easier to manage
   CUdeviceptr d_sbt_offsets;
   CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_sbt_offsets), mesh_count*sizeof(uint32_t)) );
   CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_sbt_offsets), sbt_offsets.data(),
@@ -243,14 +232,14 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   }
 
   OptixAccelBufferSizes totalSizes;
-  OPTIX_CHECK( optixAccelComputeMemoryUsage(context, &accelOptions, buildInputs.data(), buildInputs.size(), &totalSizes) );
+  OPTIX_CHECK( optixAccelComputeMemoryUsage(state.context, &accelOptions, buildInputs.data(), buildInputs.size(), &totalSizes) );
 
   CUdeviceptr d_temp, d_as_output;
   CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_temp), totalSizes.tempSizeInBytes) );   CUDA_CHECK_HERE();
   CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_as_output), totalSizes.outputSizeInBytes) ); CUDA_CHECK_HERE();
 
   OptixTraversableHandle asHandle;
-  OPTIX_CHECK( optixAccelBuild(context, stream,
+  OPTIX_CHECK( optixAccelBuild(state.context, stream,
       &accelOptions, buildInputs.data(),
       buildInputs.size(), d_temp,
       totalSizes.tempSizeInBytes, d_as_output,
@@ -260,7 +249,6 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   CUDA_CHECK( cudaStreamSynchronize(stream) );
   CUDA_CHECK( cudaFree(reinterpret_cast<void*>(d_temp)) );
 
-  OptixState state = {};
   state.raygenGroup       = raygenGroup;
   state.missGroup         = missGroup;
   state.hitGroup          = hitGroup;
@@ -277,7 +265,7 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_output), width * height * sizeof(float4)) ); CUDA_CHECK_HERE();
 
   return OptixState{
-    context,
+    state.context,
     stream,
     module,
     raygenGroup,

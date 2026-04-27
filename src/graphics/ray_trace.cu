@@ -18,14 +18,18 @@ extern "C" __global__ void __raygen__rg() {
   uint3 idx = optixGetLaunchIndex();
 
   float aspect = (float)params.width / (float)params.height;
-  float u = ((idx.x + 0.5f) / params.width * 2.0f - 1.0f) * aspect;
+  float u = ((idx.x + 0.5f) / params.width * 2.0f - 1.0f);
   float v = (idx.y + 0.5f) / params.height * 2.0f - 1.0f;
+
+  const float PI = 3.141592653f;
+  float half_height = tan(((params.fov*PI) / 180.0f) * 0.5f);
+  float half_width  = half_height * aspect;
 
   float3 origin = make_float3(params.cam_pos.x, params.cam_pos.y, params.cam_pos.z);
   float3 direction = normalize(
     make_float3(params.cam_dir.x, params.cam_dir.y, params.cam_dir.z)
-    + u * make_float3(params.cam_right.x, params.cam_right.y, params.cam_right.z)
-    - v * make_float3(params.cam_up.x,    params.cam_up.y,    params.cam_up.z)
+    + (u*half_width) * make_float3(params.cam_right.x, params.cam_right.y, params.cam_right.z)
+    - (v*half_height) * make_float3(params.cam_up.x,    params.cam_up.y,    params.cam_up.z)
   );
 
   unsigned int p_red    = __float_as_uint(1.0f);
@@ -37,7 +41,7 @@ extern "C" __global__ void __raygen__rg() {
             0.001f, 1e16f,
             0.0f,
             OptixVisibilityMask(255),
-            OPTIX_RAY_FLAG_NONE,
+            OPTIX_RAY_FLAG_CULL_BACK_FACING_TRIANGLES,
             0, 1, 0,
             p_red, p_green, p_blue);
 
