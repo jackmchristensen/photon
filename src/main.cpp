@@ -33,6 +33,63 @@
 #include <iostream>
 #include <string>
 
+void fill_materials(std::vector<prim::Mesh>& meshes) {
+  // Hero mesh
+  meshes[0].material = prim::Material{
+    .diffuse_color=make_float3(1.0f, 0.5f, 0.5f),
+    .emission_color=make_float3(0.0f, 0.0f, 0.0f),
+    .roughness=0.5f,
+    .metallic=0.0f,
+    .transmission=0.0f
+  };
+
+
+  // Cornel box
+  // Camera right wall
+  meshes[1].material = prim::Material{
+    .diffuse_color=make_float3(1.0f, 0.0f, 0.0f),
+    .emission_color=make_float3(0.0f, 0.0f, 0.0f),
+    .roughness=0.5f,
+    .metallic=0.0f,
+    .transmission=0.0f
+  };
+  // Back wall
+  meshes[2].material = prim::Material{
+    .diffuse_color=make_float3(1.0f, 1.0f, 1.0f),
+    .emission_color=make_float3(0.0f, 0.0f, 0.0f),
+    .roughness=0.5f,
+    .metallic=0.0f,
+    .transmission=0.0f
+  };
+  // Camera left wall
+  meshes[3].material = prim::Material{
+    .diffuse_color=make_float3(0.0f, 1.0f, 0.0f),
+    .emission_color=make_float3(0.0f, 0.0f, 0.0f),
+    .roughness=0.5f,
+    .metallic=0.0f,
+    .transmission=0.0f
+  };
+  // Other walls
+  for (int i = 4; i <= 6; i++) {
+    meshes[i].material = prim::Material{
+      .diffuse_color=make_float3(1.0f, 1.0f, 1.0f),
+      .emission_color=make_float3(0.0f, 0.0f, 0.0f),
+      .roughness=0.5f,
+      .metallic=0.0f,
+      .transmission=0.0f
+    };
+  }
+
+  // Light
+  meshes[7].material = prim::Material{
+    .diffuse_color=make_float3(0.0f, 0.0f, 0.0f),
+    .emission_color=make_float3(10.0f, 10.0f, 10.0f),
+    .roughness=0.0f,
+    .metallic=0.0f,
+    .transmission=0.0f
+  };
+}
+
 int main(int argc, char* argv[]) {
   // if (argc > 2) {
   //   printf("Too many arguments!");
@@ -171,6 +228,8 @@ int main(int argc, char* argv[]) {
     // }
   }
 
+  fill_materials(meshes);
+
   std::vector<float4> optix_verts;
   optix_verts.reserve(verts.size());
   for (auto& v : verts)
@@ -295,38 +354,38 @@ int main(int argc, char* argv[]) {
 
       // useProgram(display_prog);
       // bindForDisplay(targets);
-    }
 
-    // TODO: move out of main loop
-    auto& c = activeCamera(app);
-    glm::vec4 pos = glm::vec4(glm::vec3(c.position), 1.f);
+      // TODO: move out of main loop
+      auto& c = activeCamera(app);
+      glm::vec4 pos = glm::vec4(glm::vec3(c.position), 1.f);
 
-    Params params;
-    params.handle       = state.asHandle;
-    params.output       = (float4*)state.d_output;
-    params.cam_pos      = { c.position.x, c.position.y, c.position.z, 0.0f, };
-    params.cam_dir      = { -c.view[0][2], -c.view[1][2], -c.view[2][2], 0.0f };
-    params.cam_up       = {  c.view[0][1],  c.view[1][1],  c.view[2][1], 0.0f };
-    params.cam_right    = {  c.view[0][0],  c.view[1][0],  c.view[2][0], 0.0f };
-    params.width        = viewport.width;
-    params.height       = viewport.height;
-    params.frame_count  = control_data.frame_count;
-    params.fov          = c.fov_deg;
+      Params params;
+      params.handle       = state.asHandle;
+      params.output       = (float4*)state.d_output;
+      params.cam_pos      = { c.position.x, c.position.y, c.position.z, 0.0f, };
+      params.cam_dir      = { -c.view[0][2], -c.view[1][2], -c.view[2][2], 0.0f };
+      params.cam_up       = {  c.view[0][1],  c.view[1][1],  c.view[2][1], 0.0f };
+      params.cam_right    = {  c.view[0][0],  c.view[1][0],  c.view[2][0], 0.0f };
+      params.width        = viewport.width;
+      params.height       = viewport.height;
+      params.frame_count  = control_data.frame_count;
+      params.fov          = c.fov_deg;
 
-    CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_params), &params, sizeof(Params), cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
-    if (viewport.width > 0 && viewport.height > 0) {
-      OPTIX_CHECK( optixLaunch(state.pipeline, state.stream, d_params, sizeof(Params), &state.sbt, viewport.width, viewport.height, 1) );
-      CUDA_CHECK( cudaStreamSynchronize(state.stream) );
-      // TODO: get rid of cudaMemcpy()
-      // use CUDA-GL interop instead
-      std::vector<float4> host_output(viewport.width * viewport.height);
-      CUDA_CHECK( cudaMemcpy(host_output.data(), reinterpret_cast<void*>(state.d_output),
+      CUDA_CHECK( cudaMemcpy(reinterpret_cast<void*>(d_params), &params, sizeof(Params), cudaMemcpyHostToDevice) ); CUDA_CHECK_HERE();
+      if (viewport.width > 0 && viewport.height > 0) {
+        OPTIX_CHECK( optixLaunch(state.pipeline, state.stream, d_params, sizeof(Params), &state.sbt, viewport.width, viewport.height, 1) );
+        CUDA_CHECK( cudaStreamSynchronize(state.stream) );
+        // TODO: get rid of cudaMemcpy()
+        // use CUDA-GL interop instead
+        std::vector<float4> host_output(viewport.width * viewport.height);
+        CUDA_CHECK( cudaMemcpy(host_output.data(), reinterpret_cast<void*>(state.d_output),
                            viewport.width * viewport.height * sizeof(float4),
                             cudaMemcpyDeviceToHost) );
 
-      glTextureSubImage2D(viewport.texture.id, 0, 0, 0,
+        glTextureSubImage2D(targets.albedo.id, 0, 0, 0,
                           viewport.width, viewport.height,
                           GL_RGBA, GL_FLOAT, host_output.data());
+      }
     }
 
     // GLuint offset = 0;
@@ -340,13 +399,13 @@ int main(int argc, char* argv[]) {
     // glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &tri_count);                 offset += sizeof(GLuint);
     // glBufferSubData(cam_ubo.target, offset, sizeof(GLuint),    &control_data.frame_count);  offset += sizeof(GLuint);
 
-    // useProgram(display_prog);
-    // bindForDisplay(targets);
-    // bindFramebuffer(viewport.fbo);
-    // glViewport(0, 0, viewport.width, viewport.height);
-    // glClear(GL_COLOR_BUFFER_BIT);
-    // glDrawArrays(GL_TRIANGLES, 0, 3);
-    // unbindFramebuffer();
+    useProgram(display_prog);
+    bindForDisplay(targets);
+    bindFramebuffer(viewport.fbo);
+    glViewport(0, 0, viewport.width, viewport.height);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    unbindFramebuffer();
     //
     // GLint bound_tex = 0;
     // glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound_tex);

@@ -38,7 +38,7 @@ void create_context(OptixState& state) {
 
 // Based off the optixPathTracer example in the examples directory
 // in the Optix SDK
-void create_sbt(OptixState& state, size_t mesh_count) {
+void create_sbt(OptixState& state, const std::vector<prim::Mesh>& meshes) {
   CUdeviceptr d_raygen_record;
   const size_t raygen_record_size = sizeof( RaygenRecord );
   CUDA_CHECK( cudaMalloc( reinterpret_cast<void**>( &d_raygen_record ), raygen_record_size ) );
@@ -71,16 +71,17 @@ void create_sbt(OptixState& state, size_t mesh_count) {
   CUdeviceptr d_hitgroup_records;
   const size_t hitgroup_record_size = sizeof( HitGroupRecord );
 
-  std::vector<HitGroupRecord> hitgroup_records(mesh_count);
+  std::vector<HitGroupRecord> hitgroup_records(meshes.size());
 
-  for (int i = 0; i < mesh_count; i++) {
+  for (int i = 0; i < meshes.size(); i++) {
     OPTIX_CHECK( optixSbtRecordPackHeader( state.hitGroup, &hitgroup_records[i] ) );
-    hitgroup_records[i].data.emission_color  = make_float3(0.0f, 0.0f, 0.0f);
-    hitgroup_records[i].data.diffuse_color   = make_float3(1.0f, 0.5f, 0.5f);
-    hitgroup_records[i].data.vertices        = reinterpret_cast<float4*>( state.d_vertices[i] );
-    hitgroup_records[i].data.vertex_indices  = reinterpret_cast<uint3*>( state.d_vertex_indices[i] );
-    hitgroup_records[i].data.normals         = reinterpret_cast<float3*>( state.d_normals[i] );
-    hitgroup_records[i].data.normal_indices  = reinterpret_cast<uint3*>( state.d_normal_indices[i] );
+    hitgroup_records[i].data.emission_color   = meshes[i].material.emission_color;
+    hitgroup_records[i].data.diffuse_color    = meshes[i].material.diffuse_color;
+    hitgroup_records[i].data.roughness        = meshes[i].material.roughness;
+    hitgroup_records[i].data.vertices         = reinterpret_cast<float4*>( state.d_vertices[i] );
+    hitgroup_records[i].data.vertex_indices   = reinterpret_cast<uint3*>( state.d_vertex_indices[i] );
+    hitgroup_records[i].data.normals          = reinterpret_cast<float3*>( state.d_normals[i] );
+    hitgroup_records[i].data.normal_indices   = reinterpret_cast<uint3*>( state.d_normal_indices[i] );
   }
 
   CUDA_CHECK( cudaMalloc(reinterpret_cast<void**>(&d_hitgroup_records),
@@ -128,7 +129,7 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   OptixPipelineCompileOptions pipelineOptions = {};
   pipelineOptions.usesMotionBlur        = false;
   pipelineOptions.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_SINGLE_GAS;
-  pipelineOptions.numPayloadValues      = 3; // number of ints passed through optixTrace
+  pipelineOptions.numPayloadValues      = 10; // number of ints passed through optixTrace
   pipelineOptions.numAttributeValues    = 2; // barycentric coords from triangle hit
   pipelineOptions.pipelineLaunchParamsVariableName = "params"; // struct name in .cu file
 
@@ -165,7 +166,7 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   OptixProgramGroup groups[] = { raygenGroup, missGroup, hitGroup };
 
   OptixPipelineLinkOptions linkOptions = {};
-  linkOptions.maxTraceDepth = 12; // bounce count
+  linkOptions.maxTraceDepth = 1; // bounce count
 
   OPTIX_CHECK_LOG( optixPipelineCreate(state.context, &pipelineOptions, &linkOptions, groups, 3, log, &logSize, &pipeline) );
 
@@ -256,7 +257,7 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   state.d_vertex_indices  = d_vertex_indices;
   state.d_normals         = d_normals;
   state.d_normal_indices  = d_normal_indices;
-  create_sbt(state, mesh_count);
+  create_sbt(state, meshes);
 
   CUDA_CHECK( cudaStreamSynchronize(stream) );
   CUDA_CHECK( cudaDeviceSynchronize() );
