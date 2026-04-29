@@ -22,13 +22,25 @@ __device__ float3 schlick_fresnel(const float3& f0, float cos_theta) {
 // Builds tangent and bitangent from a normal
 // Transforms locally sampled directions into world space
 __device__ void make_orthonormal_basis(const float3& N, float3& T, float3& B) {
-  if (abs(N.x) > 0.9f)
+  if (abs(N.y) < 1.0f-EPS)
     T = make_float3(0.0f, 1.0f, 0.0f);
   else
     T = make_float3(1.0f, 0.0f, 0.0f);
 
   T = normalize(T - dot(T, N) * N);
   B = cross(N, T);
+}
+
+__device__ float3 on_hemisphere(const float3& N, curandState* s) {
+  float3 v;
+  float lensq;
+  int max_iter = 32;
+  do {
+    v = make_float3(curand_uniform(s), curand_uniform(s), curand_uniform(s)) * 2.0 - 1.0;
+    lensq = dot(v, v);
+  } while ((lensq < EPS || lensq >= 1.0f) && --max_iter > 0);
+  v = normalize(v);
+  return dot(v, N) > 0.0f ? v : -v;
 }
 
 // Samples a microfacet normal or halfway vector, H, from the GGX normal distibution.
@@ -38,21 +50,23 @@ __device__ void make_orthonormal_basis(const float3& N, float3& T, float3& B) {
 // This halfway vector is then used for reflecting the incoming ray to simulate
 // microfacets along the surface.
 __device__ float3 ggx_sample(float3 N, float roughness, curandState* s) {
-  const float a = roughness < EPS ? EPS : roughness*roughness;
+  const float a = max(roughness*roughness, EPS);
 
   const float r1 = curand_uniform(s);
   const float r2 = curand_uniform(s);
 
   // Spherical coordinates of the microfacet vector
-  const float theta = atan(a * sqrt(r1) / sqrt(1.0f - r1));
+  const float theta = acos(sqrt((1.0f - r1) / ((a - 1.0f) * r1 + 1.0f)));
   const float phi = 2.0f * PI * r2;
 
   // Transform local tangent space to world space
-  const float3 up = abs(N.z) < 0.999f ? make_float3(0.0f, 0.0f, 1.0f) : make_float3(1.0f, 0.0f, 0.0f);
-  const float3 T = normalize(cross(up, N));
-  const float3 B = cross(N, T);
+  float3 T, B;
+  make_orthonormal_basis(N, T, B);
+  // const float3 up = abs(N.z) < 0.999f ? make_float3(0.0f, 0.0f, 1.0f) : make_float3(1.0f, 0.0f, 0.0f);
+  // const float3 T = normalize(cross(up, N));
+  // const float3 B = cross(N, T);
 
-  return normalize(T * sin(theta)*cos(phi) + B * sin(theta)*sin(phi) + N * cos(theta));
+  return normalize(T * sin(theta)*cos(phi) + N * cos(theta) + B * sin(theta)*sin(phi));
 }
 
 extern "C" __global__ void __raygen__rg() {
@@ -141,10 +155,10 @@ extern "C" __global__ void __raygen__rg() {
   float weight = 1.0f / float(params.frame_count + 1u);
   color = (1.0f - weight)*make_float3(params.output[idx.y * params.width + idx.x]) + weight*color;
 
-  float r = __uint_as_float(p_bx);
-  float g = __uint_as_float(p_by);
-  float b = __uint_as_float(p_bz);
-  float3 N = (make_float3(r, g, b) + 1.0f) * 0.5f;
+  float r = __uint_as_float(p_nx);
+  float g = __uint_as_float(p_ny);
+  float b = __uint_as_float(p_nz);
+  float3 N = make_float3(abs(r), abs(g), abs(b));
   params.output[idx.y * params.width + idx.x] = make_float4(color, 1.0f);
 }
 
@@ -209,7 +223,7 @@ extern "C" __global__ void __closesthit__ch() {
   const float3 N = normalize( (1.0f - bary.x - bary.y)*n0 + bary.x*n1 + bary.y*n2 );
 
   // Sample microfacet normal H (halfway vector) from the GGX distribution.
-  const float3 H = ggx_sample(N, data->roughness, &s);
+  const float3 H = normalize(ggx_sample(N, data->roughness, &s));
 
   float3 T, B;
   make_orthonormal_basis(N, T, B);
@@ -288,13 +302,16 @@ extern "C" __global__ void __closesthit__ch() {
   } else {
     // ------ Diffuse lobe ------
     // Cosine weighted hemisphere sample (importance samples the NdotL factor)
-    const float r1 = curand_uniform(&s);
-    const float r2 = curand_uniform(&s);
-    const float theta = acos(sqrt(1.0f - r1));
-    const float phi = 2.0f * PI * r2;
-    bounce_ray = normalize(T * sin(theta)*cos(phi) +
-                            B * sin(theta)*sin(phi) +
-                            N * cos(theta));
+    // This shit does not work, using naive approach for now.
+    // const float r1 = curand_uniform(&s);
+    // const float r2 = curand_uniform(&s);
+    // const float theta = acos(sqrt(1.0f - r1));
+    // const float phi = 2.0f * PI * r2;
+    // bounce_ray = normalize(T * sin(theta)*cos(phi) +
+    //                         B * sin(theta)*sin(phi) +
+    //                         N * cos(theta));
+
+    bounce_ray = normalize(on_hemisphere(N, &s));
 
     const float NdotL = max(dot(N, bounce_ray), EPS);
     const float3 F = schlick_fresnel(F0, NdotL);
@@ -305,9 +322,11 @@ extern "C" __global__ void __closesthit__ch() {
     // render is really blown out. When ignoring the pdf, the render looks
     // correct. Therefore I'm just going to leave off the pdf value, but I'm
     // leaving this comment just in case in the future I need to put it back.
-    lobe_weight = (data->diffuse_color / PI) * (1.0f - F) * NdotL;
+    // NOTE: all of the above is only for the importance sampling I was doing
+    // that does not work. I'm using the pdf now because I'm just doing the
+    // naive Lambertian approach.
+    lobe_weight = (data->diffuse_color / PI) * (make_float3(1.0f) - F);
     lobe_weight /= (1.0f - specular_prob);
-    // lobe_weight = make_float3(NdotL);
   }
 
   float3 f_diffuse = lobe_weight;
