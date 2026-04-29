@@ -129,7 +129,7 @@ OptixState init_optix(const std::vector<prim::Mesh>& meshes, int width, int heig
   OptixPipelineCompileOptions pipelineOptions = {};
   pipelineOptions.usesMotionBlur        = false;
   pipelineOptions.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_SINGLE_GAS;
-  pipelineOptions.numPayloadValues      = 10; // number of ints passed through optixTrace
+  pipelineOptions.numPayloadValues      = 14; // number of ints passed through optixTrace
   pipelineOptions.numAttributeValues    = 2; // barycentric coords from triangle hit
   pipelineOptions.pipelineLaunchParamsVariableName = "params"; // struct name in .cu file
 

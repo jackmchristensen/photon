@@ -34,9 +34,9 @@
 void fill_materials(std::vector<prim::Mesh>& meshes) {
   // Hero mesh
   meshes[0].material = prim::Material{
-    .diffuse_color=make_float3(1.0f, 0.5f, 0.5f),
+    .diffuse_color=make_float3(0.88f, 0.24f, 0.24f),
     .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-    .roughness=1.0f,
+    .roughness=0.45f,
     .metallic=0.0f,
     .transmission=0.0f
   };
@@ -47,7 +47,7 @@ void fill_materials(std::vector<prim::Mesh>& meshes) {
   meshes[1].material = prim::Material{
     .diffuse_color=make_float3(1.0f, 0.0f, 0.0f),
     .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-    .roughness=0.5f,
+    .roughness=0.8f,
     .metallic=0.0f,
     .transmission=0.0f
   };
@@ -55,7 +55,7 @@ void fill_materials(std::vector<prim::Mesh>& meshes) {
   meshes[2].material = prim::Material{
     .diffuse_color=make_float3(1.0f, 1.0f, 1.0f),
     .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-    .roughness=0.5f,
+    .roughness=0.8f,
     .metallic=0.0f,
     .transmission=0.0f
   };
@@ -63,7 +63,7 @@ void fill_materials(std::vector<prim::Mesh>& meshes) {
   meshes[3].material = prim::Material{
     .diffuse_color=make_float3(0.0f, 1.0f, 0.0f),
     .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-    .roughness=0.5f,
+    .roughness=0.8f,
     .metallic=0.0f,
     .transmission=0.0f
   };
@@ -72,20 +72,22 @@ void fill_materials(std::vector<prim::Mesh>& meshes) {
     meshes[i].material = prim::Material{
       .diffuse_color=make_float3(1.0f, 1.0f, 1.0f),
       .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-      .roughness=0.5f,
+      .roughness=0.8f,
       .metallic=0.0f,
       .transmission=0.0f
     };
   }
 
-  // Light
-  meshes[7].material = prim::Material{
-    .diffuse_color=make_float3(0.0f, 0.0f, 0.0f),
-    .emission_color=make_float3(10.0f, 10.0f, 10.0f),
-    .roughness=0.0f,
-    .metallic=0.0f,
-    .transmission=0.0f
-  };
+  for (int i = 7; i <= 7; i++) {
+    // Light
+    meshes[i].material = prim::Material{
+      .diffuse_color=make_float3(0.0f, 0.0f, 0.0f),
+      .emission_color=make_float3(10.0f, 10.0f, 10.0f),
+      .roughness=0.0f,
+      .metallic=0.0f,
+      .transmission=0.0f
+    };
+  }
 }
 
 int main(int argc, char* argv[]) {
