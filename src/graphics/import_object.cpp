@@ -3,6 +3,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <filesystem>
 
 std::vector<std::string> split(std::string s, const std::string& delimiter) {
     std::vector<std::string> tokens;
@@ -21,6 +22,9 @@ std::vector<std::string> split(std::string s, const std::string& delimiter) {
 namespace app {
 
 void import_obj(const char *path, prim::Mesh& mesh) {
+  std::filesystem::path file_path = path;
+  if (file_path.extension() != ".obj") return;
+
   std::ifstream file(path);
   std::string str;
   while (std::getline(file, str)) {
@@ -72,6 +76,35 @@ void import_obj(const char *path, prim::Mesh& mesh) {
                                                   std::stoi(f2[2])-1,
                                                   std::stoi(f3[2])-1));
       }
+    }
+  }
+  std::string material_path = file_path.stem().concat(".mtl");
+  material_path = file_path.parent_path().concat("/" + material_path);
+
+  std::filesystem::path material_file_path = material_path;
+  if (material_file_path.extension() != ".mtl") return;
+
+  std::ifstream mat_file(material_path.c_str());
+  while (std::getline(mat_file, str)) {
+    std::vector line = split(str, " ");
+
+    if (line[0] == "Ns") {
+      float shininess = std::stof(line[1]);
+      mesh.material.roughness = 1.0f - sqrt(std::stof(line[1]) / 1000.0f);
+    }
+    if (line[0] == "Kd") {
+      mesh.material.diffuse_color = make_float3(std::stof(line[1]),
+                                                std::stof(line[2]),
+                                                std::stof(line[3]));
+    }
+    if (line[0] == "Ke") {
+      mesh.material.emission_color = make_float3(std::stof(line[1]),
+                                                std::stof(line[2]),
+                                                std::stof(line[3]));
+
+    }
+    if (line[0] == "Ni") {
+      mesh.material.ior = std::stof(line[1]);
     }
   }
 }

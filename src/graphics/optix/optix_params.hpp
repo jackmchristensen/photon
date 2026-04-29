@@ -58,7 +58,10 @@ struct MissData {
 struct HitGroupData {
   float3  emission_color;
   float3  diffuse_color;
+  float   ior;
   float   roughness;
+  float   metallic;
+  float   transmission;
   float4* vertices;
   uint3*  vertex_indices;
   float3* normals;

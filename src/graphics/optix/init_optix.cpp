@@ -77,7 +77,10 @@ void create_sbt(OptixState& state, const std::vector<prim::Mesh>& meshes) {
     OPTIX_CHECK( optixSbtRecordPackHeader( state.hitGroup, &hitgroup_records[i] ) );
     hitgroup_records[i].data.emission_color   = meshes[i].material.emission_color;
     hitgroup_records[i].data.diffuse_color    = meshes[i].material.diffuse_color;
+    hitgroup_records[i].data.ior              = meshes[i].material.ior;
     hitgroup_records[i].data.roughness        = meshes[i].material.roughness;
+    hitgroup_records[i].data.metallic         = meshes[i].material.metallic;
+    hitgroup_records[i].data.transmission     = meshes[i].material.transmission;
     hitgroup_records[i].data.vertices         = reinterpret_cast<float4*>( state.d_vertices[i] );
     hitgroup_records[i].data.vertex_indices   = reinterpret_cast<uint3*>( state.d_vertex_indices[i] );
     hitgroup_records[i].data.normals          = reinterpret_cast<float3*>( state.d_normals[i] );

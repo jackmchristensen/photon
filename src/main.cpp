@@ -31,65 +31,6 @@
 #include <iostream>
 #include <string>
 
-void fill_materials(std::vector<prim::Mesh>& meshes) {
-  // Hero mesh
-  meshes[0].material = prim::Material{
-    .diffuse_color=make_float3(0.88f, 0.24f, 0.24f),
-    .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-    .roughness=0.45f,
-    .metallic=0.0f,
-    .transmission=0.0f
-  };
-
-
-  // Cornel box
-  // Camera left wall
-  meshes[1].material = prim::Material{
-    .diffuse_color=make_float3(1.0f, 0.0f, 0.0f),
-    .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-    .roughness=0.8f,
-    .metallic=0.0f,
-    .transmission=0.0f
-  };
-  // Back wall
-  meshes[2].material = prim::Material{
-    .diffuse_color=make_float3(1.0f, 1.0f, 1.0f),
-    .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-    .roughness=0.8f,
-    .metallic=0.0f,
-    .transmission=0.0f
-  };
-  // Camera right wall
-  meshes[3].material = prim::Material{
-    .diffuse_color=make_float3(0.0f, 1.0f, 0.0f),
-    .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-    .roughness=0.8f,
-    .metallic=0.0f,
-    .transmission=0.0f
-  };
-  // Other walls
-  for (int i = 4; i <= 6; i++) {
-    meshes[i].material = prim::Material{
-      .diffuse_color=make_float3(1.0f, 1.0f, 1.0f),
-      .emission_color=make_float3(0.0f, 0.0f, 0.0f),
-      .roughness=0.8f,
-      .metallic=0.0f,
-      .transmission=0.0f
-    };
-  }
-
-  for (int i = 7; i <= 7; i++) {
-    // Light
-    meshes[i].material = prim::Material{
-      .diffuse_color=make_float3(0.0f, 0.0f, 0.0f),
-      .emission_color=make_float3(10.0f, 10.0f, 10.0f),
-      .roughness=0.0f,
-      .metallic=0.0f,
-      .transmission=0.0f
-    };
-  }
-}
-
 int main(int argc, char* argv[]) {
   // if (argc > 2) {
   //   printf("Too many arguments!");
@@ -227,8 +168,6 @@ int main(int argc, char* argv[]) {
     //   }
     // }
   }
-
-  fill_materials(meshes);
 
   std::vector<float4> optix_verts;
   optix_verts.reserve(verts.size());

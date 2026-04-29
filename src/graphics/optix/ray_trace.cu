@@ -218,7 +218,7 @@ extern "C" __global__ void __closesthit__ch() {
   const float NdotV = dot(N, V);
 
   // TODO: replace hardcoded IOR value of 1.5 with a parameter in data.
-  const float3 F0 = make_float3(pow(1.5f - 1.0f, 2) / pow(1.5f + 1.0f, 2));
+  const float3 F0 = make_float3(pow(data->ior - 1.0f, 2) / pow(data->ior + 1.0f, 2));
   const float3 F_approx = schlick_fresnel(F0, NdotV);
 
   // Lobe selection probability biased towards spuclar to reduce noise.
@@ -283,16 +283,18 @@ extern "C" __global__ void __closesthit__ch() {
     // Original: D*G*F / (4*NdotV*NdotL)
     // Ray traced: (D*G*F / (4*NdotV*NdotL)) * NdotL / pdf
     // where the reflection pdf = D*NdotH / (4*VdotH)
-    lobe_weight = F * G * VdotH / (NdotH * NdotV);
+    lobe_weight = (F * G * VdotH) / (NdotH * NdotV);
     lobe_weight /= specular_prob;
   } else {
-    // Diffuse lobe
+    // ------ Diffuse lobe ------
     // Cosine weighted hemisphere sample (importance samples the NdotL factor)
     const float r1 = curand_uniform(&s);
     const float r2 = curand_uniform(&s);
     const float theta = acos(sqrt(1.0f - r1));
     const float phi = 2.0f * PI * r2;
-    bounce_ray = normalize(T * sin(theta)*cos(phi) + B * sin(theta)*sin(phi) + N * cos(theta));
+    bounce_ray = normalize(T * sin(theta)*cos(phi) +
+                            B * sin(theta)*sin(phi) +
+                            N * cos(theta));
 
     const float NdotL = max(dot(N, bounce_ray), EPS);
     const float3 F = schlick_fresnel(F0, NdotL);
@@ -305,6 +307,7 @@ extern "C" __global__ void __closesthit__ch() {
     // leaving this comment just in case in the future I need to put it back.
     lobe_weight = (data->diffuse_color / PI) * (1.0f - F) * NdotL;
     lobe_weight /= (1.0f - specular_prob);
+    // lobe_weight = make_float3(NdotL);
   }
 
   float3 f_diffuse = lobe_weight;

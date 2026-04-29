@@ -2,8 +2,10 @@
 #pragma once
 #include <glm/glm.hpp>
 #include <cuda_runtime.h>
+#include <vector_functions.h>
 
 #include "materials.hpp"
+#include "sutil/vec_math.h"
 
 namespace prim {
 
@@ -20,11 +22,12 @@ struct SphereBuffer {
 };
 
 struct Material {
-  float3  diffuse_color;
-  float3  emission_color;
-  float   roughness;
-  float   metallic;
-  float   transmission;
+  float3  diffuse_color   = make_float3(0.8f);
+  float3  emission_color  = make_float3(0.0f);
+  float   ior             = 1.5f;
+  float   roughness       = 0.5f;
+  float   metallic        = 0.0f;
+  float   transmission    = 0.0f;
 };
 
 struct Mesh {
