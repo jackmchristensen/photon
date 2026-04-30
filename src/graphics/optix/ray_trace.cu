@@ -100,12 +100,6 @@ extern "C" __global__ void __raygen__rg() {
     - (v*half_height) * make_float3(params.cam_up.x,    params.cam_up.y,    params.cam_up.z)
   );
 
-  uint32_t seed = idx.x + params.width * idx.y;
-  seed ^= seed << 13;
-  seed ^= seed >> 7;
-  seed ^= seed << 17;
-  seed += params.frame_count + 2654435761u;
-
   unsigned int p_hit            = 1;
   unsigned int p_hit_emitter    = 0;
 
