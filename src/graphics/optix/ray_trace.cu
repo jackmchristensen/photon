@@ -240,8 +240,6 @@ extern "C" __global__ void __closesthit__ch() {
   seed ^= seed >> 7;
   seed ^= seed << 17;
   seed += params.frame_count + 2654435761u;
-  // TODO: figure out how to initialize curand in the raygen function rather
-  // than initializing it for every hit. Or just use something other than curand.
 
   // Read normal from object data.
   const uint3 n_idx = data->normal_indices[prim_idx];
