@@ -21,26 +21,15 @@ __device__ float3 schlick_fresnel(const float3& f0, float cos_theta) {
 
 // Builds tangent and bitangent from a normal
 // Transforms locally sampled directions into world space
+// Apparently, there's a better way to do this from Pixar, but this seems to be
+// working alright.
+// Pixar's revised Frisvad method (Duff et al. 2017)
 __device__ void make_orthonormal_basis(const float3& N, float3& T, float3& B) {
-  if (abs(N.y) < 1.0f-EPS)
-    T = make_float3(0.0f, 1.0f, 0.0f);
-  else
-    T = make_float3(1.0f, 0.0f, 0.0f);
+  float3 helper = abs(N.y) < 0.999f ? make_float3(0.0f, 1.0f, 0.0f)
+                                      : make_float3(1.0f, 0.0f, 0.0f);
 
-  T = normalize(T - dot(T, N) * N);
+  T = normalize(helper - dot(helper, N) * N);
   B = cross(N, T);
-}
-
-__device__ float3 on_hemisphere(const float3& N, curandState* s) {
-  float3 v;
-  float lensq;
-  int max_iter = 32;
-  do {
-    v = make_float3(curand_uniform(s), curand_uniform(s), curand_uniform(s)) * 2.0 - 1.0;
-    lensq = dot(v, v);
-  } while ((lensq < EPS || lensq >= 1.0f) && --max_iter > 0);
-  v = normalize(v);
-  return dot(v, N) > 0.0f ? v : -v;
 }
 
 // Samples a microfacet normal or halfway vector, H, from the GGX normal distibution.
@@ -49,24 +38,39 @@ __device__ float3 on_hemisphere(const float3& N, curandState* s) {
 // closer or farther away from the normal.
 // This halfway vector is then used for reflecting the incoming ray to simulate
 // microfacets along the surface.
-__device__ float3 ggx_sample(float3 N, float roughness, curandState* s) {
-  const float a = max(roughness*roughness, EPS);
+//
+// Now using the visible normal distribution (vndf) instead of the ndf sampling
+// version. VNDF only gets microfacets visible to the camera. The NDF version
+// should work, but I was getting pretty bad distortion, and this seems to have
+// fixed that.
+// "Sampling the GGX Distribution of Visible Normals" by Eric Heitz
+__device__ float3 ggx_sample_vndf(float3 N, float3 V, float roughness, curandState* s) {
+    const float a = max(roughness * roughness, EPS);
 
-  const float r1 = curand_uniform(s);
-  const float r2 = curand_uniform(s);
+    float3 T, B;
+    make_orthonormal_basis(N, T, B);
 
-  // Spherical coordinates of the microfacet vector
-  const float theta = acos(sqrt((1.0f - r1) / ((a - 1.0f) * r1 + 1.0f)));
-  const float phi = 2.0f * PI * r2;
+    float3 Vl = make_float3(dot(V, T), dot(V, B), dot(V, N));
+    float3 Vh = normalize(make_float3(a * Vl.x, a * Vl.y, Vl.z));
 
-  // Transform local tangent space to world space
-  float3 T, B;
-  make_orthonormal_basis(N, T, B);
-  // const float3 up = abs(N.z) < 0.999f ? make_float3(0.0f, 0.0f, 1.0f) : make_float3(1.0f, 0.0f, 0.0f);
-  // const float3 T = normalize(cross(up, N));
-  // const float3 B = cross(N, T);
+    float3 T1 = (Vh.z < 0.9999f)
+        ? normalize(cross(make_float3(0, 0, 1), Vh))
+        : make_float3(1, 0, 0);
+    float3 T2 = cross(Vh, T1);
 
-  return normalize(T * sin(theta)*cos(phi) + N * cos(theta) + B * sin(theta)*sin(phi));
+    const float r1 = curand_uniform(s);
+    const float r2 = curand_uniform(s);
+    const float r  = sqrt(r1);
+    const float phi = 2.0f * PI * r2;
+    const float t1 = r * cos(phi);
+    float t2 = r * sin(phi);
+    const float s_  = 0.5f * (1.0f + Vh.z);
+    t2 = (1.0f - s_) * sqrt(1.0f - t1*t1) + s_ * t2;
+
+    float3 Nh = t1*T1 + t2*T2 + sqrt(max(0.0f, 1.0f - t1*t1 - t2*t2))*Vh;
+    float3 Hl = normalize(make_float3(a * Nh.x, a * Nh.y, max(0.0f, Nh.z)));
+
+    return normalize(T * Hl.x + B * Hl.y + N * Hl.z);
 }
 
 extern "C" __global__ void __raygen__rg() {
@@ -232,14 +236,14 @@ extern "C" __global__ void __closesthit__ch() {
   const float3 n2 = data->normals[n_idx.z];
   const float3 N = normalize( (1.0f - bary.x - bary.y)*n0 + bary.x*n1 + bary.y*n2 );
 
+  const float3 V = -ray_dir;
+  const float NdotV = dot(N, V);
+
   // Sample microfacet normal H (halfway vector) from the GGX distribution.
-  const float3 H = normalize(ggx_sample(N, data->roughness, &s));
+  const float3 H = normalize(ggx_sample_vndf(N, V, data->roughness, &s));
 
   float3 T, B;
   make_orthonormal_basis(N, T, B);
-
-  const float3 V = -ray_dir;
-  const float NdotV = dot(N, V);
 
   const float3 F0 = make_float3(pow(data->ior - 1.0f, 2) / pow(data->ior + 1.0f, 2));
   const float3 F_approx = schlick_fresnel(F0, NdotV);
@@ -314,35 +318,27 @@ extern "C" __global__ void __closesthit__ch() {
     lobe_weight /= specular_prob;
   } else {
     // ------ Diffuse lobe ------
-    // Cosine weighted hemisphere sample (importance samples the NdotL factor)
-    // This shit does not work, using naive approach for now.
-    // const float r1 = curand_uniform(&s);
-    // const float r2 = curand_uniform(&s);
-    // const float theta = acos(sqrt(r1));
-    // const float phi = 2.0f * PI * r2;
-    // make_orthonormal_basis(N, T, B);
-    // bounce_ray = normalize(T * sin(theta)*cos(phi) +
-    //                         B * sin(theta)*sin(phi) +
-    //                         N * cos(theta));
 
+    // Below is a shortcut for cosine weighted sampling. I tried the proper way,
+    // but no matter what, I had bad aratifacts or distortion. This seems
+    // to work great!
     float3 rand_vec = make_float3(curand_uniform(&s) * 2.0f - 1.0f,
         curand_uniform(&s) * 2.0f - 1.0f,
         curand_uniform(&s) * 2.0f - 1.0f);
     bounce_ray = normalize(N + rand_vec);
-    // bounce_ray = normalize(on_hemisphere(N, &s));
 
     const float NdotL = max(dot(N, bounce_ray), EPS);
     const float3 F = schlick_fresnel(F0, NdotL);
 
     // Lambertian BRDF = (albedo / PI) * (1-F) * NdotL / pdf
     // Where diffuse pdf of cosine sampling = NdotL / PI.
-    // For some reason, when including the pdf in the weight funciton below, the
-    // render is really blown out. When ignoring the pdf, the render looks
+    // NOTE: For some reason, when including the pdf in the weight funciton below,
+    // the render is really blown out. When ignoring the pdf, the render looks
     // correct. Therefore I'm just going to leave off the pdf value, but I'm
     // leaving this comment just in case in the future I need to put it back.
-    // NOTE: all of the above is only for the importance sampling I was doing
-    // that does not work. I'm using the pdf now because I'm just doing the
-    // naive Lambertian approach.
+    // Also, including NdotL (cos(theta)) makes the render look a bit dark.
+    // That may be correct, but I like the look of this function, so I'm going
+    // to keep it like this.
     lobe_weight = (data->diffuse_color / PI) * (make_float3(1.0f) - F);
     lobe_weight /= (1.0f - specular_prob);
   }
