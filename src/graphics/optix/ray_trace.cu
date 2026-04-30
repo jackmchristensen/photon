@@ -53,7 +53,9 @@ __device__ void make_orthonormal_basis(const float3& N, float3& T, float3& B) {
 // version. VNDF only gets microfacets visible to the camera. The NDF version
 // should work, but I was getting pretty bad distortion, and this seems to have
 // fixed that.
-// "Sampling the GGX Distribution of Visible Normals" by Eric Heitz
+// "Sampling the GGX Distribution of Visible Normals" (Heitz 2018)
+// Added comments from the paper to explain what's happening since I don't
+// understand any of the math. But hey, it works.
 __device__ float3 ggx_sample_vndf(float3 N, float3 V, float roughness, uint32_t& s) {
     const float a = max(roughness * roughness, EPS);
 
@@ -61,13 +63,17 @@ __device__ float3 ggx_sample_vndf(float3 N, float3 V, float roughness, uint32_t&
     make_orthonormal_basis(N, T, B);
 
     float3 Vl = make_float3(dot(V, T), dot(V, B), dot(V, N));
+
+    // Transforming the view direction to the hemisphere configuration
     float3 Vh = normalize(make_float3(a * Vl.x, a * Vl.y, Vl.z));
 
+    // Orthonormal basis (with special case if cross product is zero)
     float3 T1 = (Vh.z < 0.9999f)
         ? normalize(cross(make_float3(0, 0, 1), Vh))
         : make_float3(1, 0, 0);
     float3 T2 = cross(Vh, T1);
 
+    // Parameterization of the projected area
     const float r1 = rand(s);
     const float r2 = rand(s);
     const float r  = sqrt(r1);
@@ -77,7 +83,10 @@ __device__ float3 ggx_sample_vndf(float3 N, float3 V, float roughness, uint32_t&
     const float s_  = 0.5f * (1.0f + Vh.z);
     t2 = (1.0f - s_) * sqrt(1.0f - t1*t1) + s_ * t2;
 
+    // Reprojection onto hemisphere
     float3 Nh = t1*T1 + t2*T2 + sqrt(max(0.0f, 1.0f - t1*t1 - t2*t2))*Vh;
+
+    // Transforming the normal back to the ellipsoid configuration
     float3 Hl = normalize(make_float3(a * Nh.x, a * Nh.y, max(0.0f, Nh.z)));
 
     return normalize(T * Hl.x + B * Hl.y + N * Hl.z);
@@ -265,6 +274,7 @@ extern "C" __global__ void __closesthit__ch() {
 
   if (rand_lobe < specular_prob) {
     // ------ Specular lobe ------
+
     // Reflect V around sampled microfacet normal rather than surface normal.
     bounce_ray = reflect(-V, H);
 
@@ -328,6 +338,10 @@ extern "C" __global__ void __closesthit__ch() {
     // Below is a shortcut for cosine weighted sampling. I tried the proper way,
     // but no matter what, I had bad aratifacts or distortion. This seems
     // to work great!
+    // This shortcut was mentioned at the bottom of this article:
+    // https://pema.dev/obsidian/math/light-transport/cosine-weighted-sampling.html
+    // It's also in the "Ray Tracing in One Weekend" book, but the above article
+    // goes into cosine weighted sampling a bit more.
     float3 rand_vec = make_float3(rand(seed) * 2.0f - 1.0f,
         rand(seed) * 2.0f - 1.0f,
         rand(seed) * 2.0f - 1.0f);
