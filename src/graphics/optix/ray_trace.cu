@@ -10,6 +10,16 @@ __constant__ Params params;
 __constant__ float PI = 3.141592653589793f;
 __constant__ float EPS = 0.00001f;
 
+__device__ uint32_t pcg(uint32_t& state) {
+  state = state * 747796405u + (2891336452u | 1u);
+  uint32_t word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+  return (word >> 22u) ^ word;
+}
+
+__device__ float rand(uint32_t& state) {
+  return (float)pcg(state) / (float)0xFFFFFFFFu;
+}
+
 // Returns the fraction of light reflected at a surface.
 // F0 is the reflectance at normal incidence. At grazing angles (cos_theta->0),
 // reflectance approaces 1 regardless of F0.
@@ -44,7 +54,7 @@ __device__ void make_orthonormal_basis(const float3& N, float3& T, float3& B) {
 // should work, but I was getting pretty bad distortion, and this seems to have
 // fixed that.
 // "Sampling the GGX Distribution of Visible Normals" by Eric Heitz
-__device__ float3 ggx_sample_vndf(float3 N, float3 V, float roughness, curandState* s) {
+__device__ float3 ggx_sample_vndf(float3 N, float3 V, float roughness, uint32_t& s) {
     const float a = max(roughness * roughness, EPS);
 
     float3 T, B;
@@ -58,8 +68,8 @@ __device__ float3 ggx_sample_vndf(float3 N, float3 V, float roughness, curandSta
         : make_float3(1, 0, 0);
     float3 T2 = cross(Vh, T1);
 
-    const float r1 = curand_uniform(s);
-    const float r2 = curand_uniform(s);
+    const float r1 = rand(s);
+    const float r2 = rand(s);
     const float r  = sqrt(r1);
     const float phi = 2.0f * PI * r2;
     const float t1 = r * cos(phi);
@@ -89,6 +99,12 @@ extern "C" __global__ void __raygen__rg() {
     + (u*half_width) * make_float3(params.cam_right.x, params.cam_right.y, params.cam_right.z)
     - (v*half_height) * make_float3(params.cam_up.x,    params.cam_up.y,    params.cam_up.z)
   );
+
+  uint32_t seed = idx.x + params.width * idx.y;
+  seed ^= seed << 13;
+  seed ^= seed >> 7;
+  seed ^= seed << 17;
+  seed += params.frame_count + 2654435761u;
 
   unsigned int p_hit            = 1;
   unsigned int p_hit_emitter    = 0;
@@ -226,8 +242,6 @@ extern "C" __global__ void __closesthit__ch() {
   seed += params.frame_count + 2654435761u;
   // TODO: figure out how to initialize curand in the raygen function rather
   // than initializing it for every hit. Or just use something other than curand.
-  curandState s;
-  curand_init(seed, 0, 0, &s);
 
   // Read normal from object data.
   const uint3 n_idx = data->normal_indices[prim_idx];
@@ -240,7 +254,7 @@ extern "C" __global__ void __closesthit__ch() {
   const float NdotV = dot(N, V);
 
   // Sample microfacet normal H (halfway vector) from the GGX distribution.
-  const float3 H = normalize(ggx_sample_vndf(N, V, data->roughness, &s));
+  const float3 H = normalize(ggx_sample_vndf(N, V, data->roughness, seed));
 
   float3 T, B;
   make_orthonormal_basis(N, T, B);
@@ -252,7 +266,7 @@ extern "C" __global__ void __closesthit__ch() {
   // Dividing each lobe's weight by its selection probability keeps the estimate unbiased.
   float specular_prob = 0.5f * (F_approx.x + F_approx.y + F_approx.z) / 3.0f;
   specular_prob = clamp(specular_prob + 0.1f, 0.1f, 0.9f);
-  const float rand_lobe = curand_uniform(&s);
+  const float rand_lobe = rand(seed);
 
   float3 bounce_ray;
   float3 lobe_weight;
@@ -322,9 +336,9 @@ extern "C" __global__ void __closesthit__ch() {
     // Below is a shortcut for cosine weighted sampling. I tried the proper way,
     // but no matter what, I had bad aratifacts or distortion. This seems
     // to work great!
-    float3 rand_vec = make_float3(curand_uniform(&s) * 2.0f - 1.0f,
-        curand_uniform(&s) * 2.0f - 1.0f,
-        curand_uniform(&s) * 2.0f - 1.0f);
+    float3 rand_vec = make_float3(rand(seed) * 2.0f - 1.0f,
+        rand(seed) * 2.0f - 1.0f,
+        rand(seed) * 2.0f - 1.0f);
     bounce_ray = normalize(N + rand_vec);
 
     const float NdotL = max(dot(N, bounce_ray), EPS);
