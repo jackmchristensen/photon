@@ -86,7 +86,7 @@ extern "C" __global__ void __raygen__rg() {
     - (v*half_height) * make_float3(params.cam_up.x,    params.cam_up.y,    params.cam_up.z)
   );
 
-  unsigned int p_hit            = 0;
+  unsigned int p_hit            = 1;
   unsigned int p_hit_emitter    = 0;
 
   unsigned int p_r      = __float_as_uint(1.0f);
@@ -105,6 +105,10 @@ extern "C" __global__ void __raygen__rg() {
   unsigned int p_by     = __float_as_uint(0.0f);
   unsigned int p_bz     = __float_as_uint(0.0f);
 
+  unsigned int p_ex     = __float_as_uint(0.0f);
+  unsigned int p_ey     = __float_as_uint(0.0f);
+  unsigned int p_ez     = __float_as_uint(0.0f);
+
   float3 color        = make_float3(0.0f);
   float3 attenuation  = make_float3(1.0f);
 
@@ -120,7 +124,8 @@ extern "C" __global__ void __raygen__rg() {
               p_r, p_g, p_b,
               p_nx, p_ny, p_nz,
               p_posx, p_posy, p_posz,
-              p_bx, p_by, p_bz);
+              p_bx, p_by, p_bz,
+              p_ex, p_ey, p_ez);
 
     float3 hit_color  = make_float3(
         __uint_as_float(p_r),
@@ -130,13 +135,17 @@ extern "C" __global__ void __raygen__rg() {
         __uint_as_float(p_nx),
         __uint_as_float(p_ny),
         __uint_as_float(p_nz));
+    float3 emission_color  = make_float3(
+        __uint_as_float(p_ex),
+        __uint_as_float(p_ey),
+        __uint_as_float(p_ez));
 
-    if (!p_hit) {
+    if (p_hit == 0u) {
       color += attenuation * hit_color;
       break;
     }
-    if (p_hit_emitter) {
-      color += attenuation * hit_color;
+    if (p_hit_emitter == 1u) {
+      color += attenuation * emission_color;
       break;
     }
 
@@ -158,7 +167,7 @@ extern "C" __global__ void __raygen__rg() {
   float r = __uint_as_float(p_nx);
   float g = __uint_as_float(p_ny);
   float b = __uint_as_float(p_nz);
-  float3 N = make_float3(abs(r), abs(g), abs(b));
+  float3 N = make_float3(r, g, b);
   params.output[idx.y * params.width + idx.x] = make_float4(color, 1.0f);
 }
 
@@ -195,6 +204,7 @@ extern "C" __global__ void __closesthit__ch() {
 
   unsigned int is_hit = 1u;
   unsigned int is_hit_emitter = 0u;
+  float3 f_emission = data->emission_color;
 
   const float2 bary     = optixGetTriangleBarycentrics();
   const float3 ray_dir  = optixGetWorldRayDirection();
@@ -231,7 +241,6 @@ extern "C" __global__ void __closesthit__ch() {
   const float3 V = -ray_dir;
   const float NdotV = dot(N, V);
 
-  // TODO: replace hardcoded IOR value of 1.5 with a parameter in data.
   const float3 F0 = make_float3(pow(data->ior - 1.0f, 2) / pow(data->ior + 1.0f, 2));
   const float3 F_approx = schlick_fresnel(F0, NdotV);
 
@@ -253,7 +262,7 @@ extern "C" __global__ void __closesthit__ch() {
       // Microfacet normal was oriented such that the reflection goes below the
       // surface. Terminate the path with zero contribution.
       is_hit = 0;
-      is_hit_emitter = 1;
+      is_hit_emitter = 0;
 
       optixSetPayload_0(is_hit);
       optixSetPayload_1(is_hit_emitter);
@@ -273,6 +282,10 @@ extern "C" __global__ void __closesthit__ch() {
       optixSetPayload_11(__float_as_uint(bounce_ray.x));
       optixSetPayload_12(__float_as_uint(bounce_ray.y));
       optixSetPayload_13(__float_as_uint(bounce_ray.z));
+
+      optixSetPayload_14(__float_as_uint(f_emission.x));
+      optixSetPayload_15(__float_as_uint(f_emission.y));
+      optixSetPayload_16(__float_as_uint(f_emission.z));
 
       return;
     }
@@ -305,13 +318,18 @@ extern "C" __global__ void __closesthit__ch() {
     // This shit does not work, using naive approach for now.
     // const float r1 = curand_uniform(&s);
     // const float r2 = curand_uniform(&s);
-    // const float theta = acos(sqrt(1.0f - r1));
+    // const float theta = acos(sqrt(r1));
     // const float phi = 2.0f * PI * r2;
+    // make_orthonormal_basis(N, T, B);
     // bounce_ray = normalize(T * sin(theta)*cos(phi) +
     //                         B * sin(theta)*sin(phi) +
     //                         N * cos(theta));
 
-    bounce_ray = normalize(on_hemisphere(N, &s));
+    float3 rand_vec = make_float3(curand_uniform(&s) * 2.0f - 1.0f,
+        curand_uniform(&s) * 2.0f - 1.0f,
+        curand_uniform(&s) * 2.0f - 1.0f);
+    bounce_ray = normalize(N + rand_vec);
+    // bounce_ray = normalize(on_hemisphere(N, &s));
 
     const float NdotL = max(dot(N, bounce_ray), EPS);
     const float3 F = schlick_fresnel(F0, NdotL);
@@ -333,7 +351,6 @@ extern "C" __global__ void __closesthit__ch() {
 
   if (data->emission_color.x > 0.0f || data->emission_color.y > 0.0f || data->emission_color.z > 0.0f) {
     is_hit_emitter = 1u;
-    f_diffuse = data->emission_color;
   }
 
   optixSetPayload_0(is_hit); // Flag hit
@@ -354,4 +371,8 @@ extern "C" __global__ void __closesthit__ch() {
   optixSetPayload_11(__float_as_uint(bounce_ray.x));
   optixSetPayload_12(__float_as_uint(bounce_ray.y));
   optixSetPayload_13(__float_as_uint(bounce_ray.z));
+
+  optixSetPayload_14(__float_as_uint(f_emission.x));
+  optixSetPayload_15(__float_as_uint(f_emission.y));
+  optixSetPayload_16(__float_as_uint(f_emission.z));
 }
