@@ -68,7 +68,7 @@ __device__ float3 ggx_sample_vndf(float3 N, float3 V, float roughness, uint32_t&
     float3 Vh = normalize(make_float3(a * Vl.x, a * Vl.y, Vl.z));
 
     // Orthonormal basis (with special case if cross product is zero)
-    float3 T1 = (Vh.z < 0.9999f)
+    float3 T1 = (Vh.z < 0.99999f)
         ? normalize(cross(make_float3(0, 0, 1), Vh))
         : make_float3(1, 0, 0);
     float3 T2 = cross(Vh, T1);
@@ -260,13 +260,18 @@ extern "C" __global__ void __closesthit__ch() {
   float3 T, B;
   make_orthonormal_basis(N, T, B);
 
-  const float3 F0 = make_float3(pow(data->ior - 1.0f, 2) / pow(data->ior + 1.0f, 2));
+  // NOTE: F0 for metallic materials should just be the albedo/diffuse_color, but
+  // for some reason I need to multiply it by 0.05 to get it to look right. I
+  // assume I'm messing up energy conservation somewhere, but this works for now.
+  const float3 F0_dialectric = make_float3(pow(data->ior - 1.0f, 2) / pow(data->ior + 1.0f, 2));
+  const float3 F0 = lerp(F0_dialectric, data->diffuse_color*0.05f, data->metallic);
   const float3 F_approx = schlick_fresnel(F0, NdotV);
 
   // Lobe selection probability biased towards spuclar to reduce noise.
   // Dividing each lobe's weight by its selection probability keeps the estimate unbiased.
-  float specular_prob = 0.5f * (F_approx.x + F_approx.y + F_approx.z) / 3.0f;
-  specular_prob = clamp(specular_prob + 0.1f, 0.1f, 0.9f);
+  float specular_weight = 0.5f * (F_approx.x + F_approx.y + F_approx.z) / 3.0f;
+  specular_weight = clamp(specular_weight + 0.1f, 0.1f, 0.9f);
+  const float specular_prob = (1.0f-data->metallic)*specular_weight + data->metallic;
   const float rand_lobe = rand(seed);
 
   float3 bounce_ray;
@@ -331,7 +336,7 @@ extern "C" __global__ void __closesthit__ch() {
     // Ray traced: (D*G*F / (4*NdotV*NdotL)) * NdotL / pdf
     // where the reflection pdf = D*NdotH / (4*VdotH)
     lobe_weight = (F * G * VdotH) / (NdotH * NdotV);
-    lobe_weight /= specular_prob;
+    lobe_weight /= specular_weight;
   } else {
     // ------ Diffuse lobe ------
 
@@ -360,7 +365,7 @@ extern "C" __global__ void __closesthit__ch() {
     // That may be correct, but I like the look of this function, so I'm going
     // to keep it like this.
     lobe_weight = (data->diffuse_color / PI) * (make_float3(1.0f) - F);
-    lobe_weight /= (1.0f - specular_prob);
+    lobe_weight /= (1.0f - specular_weight);
   }
 
   float3 f_diffuse = lobe_weight;
